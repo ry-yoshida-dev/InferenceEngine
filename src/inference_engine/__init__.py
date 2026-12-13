@@ -1,4 +1,11 @@
 from .array_types import Array
+from .graph_exports import (
+    ExportedGraphOptions,
+    GraphDestination,
+    GraphExportTarget,
+    OnnxFileTarget,
+    TritonRepositoryTarget,
+)
 from .graph_runtime import GraphRuntime
 from .graph_runtimes import OnnxGraphRuntime, TorchGraphRuntime, TritonGraphRuntime
 from .onnx_exporter import OnnxExporter
@@ -9,9 +16,13 @@ from .triton_repository import TritonModelConfig, TritonModelRepository
 __all__ = [
     "Array",
     "Device",
+    "ExportedGraphOptions",
+    "GraphDestination",
+    "GraphExportTarget",
     "GraphRuntime",
     "OnnxExecutionProvider",
     "OnnxExporter",
+    "OnnxFileTarget",
     "OnnxGraphRuntime",
     "Precision",
     "RuntimeKind",
@@ -22,4 +33,5 @@ __all__ = [
     "TritonModelConfig",
     "TritonModelRepository",
     "TritonProtocol",
+    "TritonRepositoryTarget",
 ]

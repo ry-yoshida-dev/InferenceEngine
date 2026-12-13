@@ -37,7 +37,9 @@ torch_graph.run(inputs)["embeddings"]  # same values as
 onnx_graph.run(inputs)["embeddings"]
 ```
 
-To serve the graph with Triton, export it into a model repository, start the server on that directory, and connect:
+Task packages export a model as a few graphs through a `GraphExportTarget` (`OnnxFileTarget` or `TritonRepositoryTarget`), record each graph's name, and reopen them with `ExportedGraphOptions.open`, so switching between ONNX Runtime and Triton needs no task code.
+
+To serve the graph with Triton by hand, export it into a model repository, start the server on that directory, and connect:
 
 ```python
 from inference_engine import TritonGraphRuntime, TritonModelConfig, TritonModelRepository, TritonProtocol

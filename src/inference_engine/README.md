@@ -2,7 +2,7 @@
 
 ## Overview
 
-Public package: the options choosing where and how a model runs, the runtimes executing it, the ONNX export and the Triton model repository.
+Public package: the options choosing where and how a model runs, the runtimes executing it, the ONNX export, the Triton model repository, and the targets and options that export and reopen the graphs of a model.
 
 ## Components
 
@@ -14,6 +14,7 @@ Public package: the options choosing where and how a model runs, the runtimes ex
 | [graph_runtimes/](./graph_runtimes/README.md) | `TorchGraphRuntime`, `OnnxGraphRuntime` and `TritonGraphRuntime`. |
 | [onnx_exporter.py](./onnx_exporter.py) | `OnnxExporter`, which saves a PyTorch module as an ONNX graph with dynamic axes. |
 | [onnx_protocols/](./onnx_protocols/README.md) | Typed views of the ONNX Runtime objects in use. |
+| [graph_exports/](./graph_exports/README.md) | Export targets (ONNX files or a Triton repository) and `ExportedGraphOptions`, which opens exported graphs again. |
 | [triton_repository/](./triton_repository/README.md) | `TritonModelRepository` and `TritonModelConfig`, which lay out ONNX graphs for a Triton server. |
 | [triton_protocols/](./triton_protocols/README.md) | Typed views of the `tritonclient` objects in use. |
 | [array_types.py](./array_types.py) | `Array`, the array type graphs take and return. |
