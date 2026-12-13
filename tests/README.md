@@ -2,7 +2,7 @@
 
 ## Overview
 
-Unit tests that run on the CPU without model weights; the ONNX tests export a small module.
+Unit tests that run on the CPU without model weights or a server; the ONNX tests export a small module, and the Triton tests serve it from a fake `tritonclient` module.
 
 ## Components
 
@@ -10,5 +10,6 @@ Unit tests that run on the CPU without model weights; the ONNX tests export a sm
 | --------- | ----------- |
 | [test_torch_runtime.py](./test_torch_runtime.py) | `TorchRuntime` device resolution, dtype, precision checks and model preparation. |
 | [test_precision.py](./test_precision.py) | `Precision` CPU support and parsing by value. |
-| [test_graph_runtimes.py](./test_graph_runtimes.py) | `TorchGraphRuntime` and `OnnxGraphRuntime` on one module exported by `OnnxExporter`: input checks, types and matching outputs. |
+| [test_graph_runtimes.py](./test_graph_runtimes.py) | `TorchGraphRuntime` and `OnnxGraphRuntime` on one module exported by `OnnxExporter`: input checks, types and matching outputs; `TritonGraphRuntime` against a fake server of the same graph over HTTP and gRPC, and the calls it makes against the installed `tritonclient`. |
+| [test_triton_repository.py](./test_triton_repository.py) | `TritonModelRepository` layout and `TritonModelConfig`, parsed with Triton's protobuf definition. |
 | [test_onnx_execution_provider.py](./test_onnx_execution_provider.py) | Providers chosen for each `Device`. |

@@ -27,7 +27,8 @@ Homepage = "https://github.com/ry-yoshida-dev/InferenceEngine"
 
 [project.optional-dependencies]
 onnx = ["onnx", "onnxscript", "onnxruntime"]
-dev = ["inference-engine[onnx]", "pytest>=8.0", "mypy", "basedpyright", "ruff"]
+triton = ["tritonclient[http,grpc]"]
+dev = ["inference-engine[onnx,triton]", "pytest>=8.0", "mypy", "basedpyright", "ruff"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -45,7 +46,7 @@ strict = true
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["onnxruntime", "onnxruntime.*"]
+module = ["onnxruntime", "onnxruntime.*", "tritonclient", "tritonclient.*", "google.protobuf", "google.protobuf.*"]
 ignore_missing_imports = true
 
 [tool.pyright]

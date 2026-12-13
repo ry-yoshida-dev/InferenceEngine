@@ -9,7 +9,8 @@ class GraphRuntime(ABC):
     Executes one model graph that takes and returns named arrays, whatever framework runs it.
 
     Callers prepare the inputs and read the outputs by name only, so the same pre-processing and post-processing serve
-    a PyTorch module, an ONNX graph or, later, a remote server. Subclasses run the graph; the inputs are checked here.
+    a PyTorch module, an in-process ONNX graph or a model on a Triton server. Subclasses run the graph; the inputs are
+    checked here.
     """
 
     @property
