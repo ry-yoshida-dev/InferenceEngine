@@ -24,7 +24,9 @@ pip install ".[onnx]"  # ONNX export and ONNX Runtime; use onnxruntime-gpu inste
 ```python
 from inference_engine import Device, OnnxExporter, OnnxGraphRuntime, Precision, TorchGraphRuntime, TorchRuntime
 
-torch_graph = TorchGraphRuntime(encoder, TorchRuntime(Device.AUTO, Precision.FLOAT32), ("pixel_values",), ("embeddings",))
+torch_graph = TorchGraphRuntime(
+    encoder, TorchRuntime(Device.AUTO, Precision.FLOAT32), ("pixel_values",), ("embeddings",)
+)
 OnnxExporter().export(encoder, {"pixel_values": example_pixels}, ("embeddings",), {"pixel_values": {0: "batch"}}, path)
 onnx_graph = OnnxGraphRuntime.on_device(path, Device.AUTO)
 
