@@ -1,6 +1,7 @@
 from .array_types import Array
 from .graph_exports import (
     ExportedGraphOptions,
+    ExportManifestFile,
     GraphDestination,
     GraphExportTarget,
     OnnxFileTarget,
@@ -16,6 +17,7 @@ from .triton_repository import TritonModelConfig, TritonModelRepository
 __all__ = [
     "Array",
     "Device",
+    "ExportManifestFile",
     "ExportedGraphOptions",
     "GraphDestination",
     "GraphExportTarget",

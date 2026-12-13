@@ -1,3 +1,5 @@
+import json
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -7,12 +9,14 @@ import torch
 from inference_engine import (
     Device,
     ExportedGraphOptions,
+    ExportManifestFile,
     GraphDestination,
     GraphRuntime,
     OnnxExecutionProvider,
     OnnxExporter,
     OnnxFileTarget,
     OnnxGraphRuntime,
+    Precision,
     RuntimeKind,
     TritonModelConfig,
     TritonModelRepository,
@@ -84,3 +88,58 @@ def test_options_validate_and_refuse_pytorch(tmp_path: Path) -> None:
         ExportedGraphOptions(triton_url="")
     with pytest.raises(ValueError, match="not PyTorch"):
         ExportedGraphOptions().open(RuntimeKind.PYTORCH, Device.CPU, tmp_path, "encoder.onnx")
+
+
+@dataclass(frozen=True)
+class ExampleManifest:
+    runtime: RuntimeKind
+    precision: Precision
+    encoder: str
+    token_limit: int
+    scale: float
+
+
+def test_manifest_file_round_trips_a_dataclass_with_enums_and_numbers(tmp_path: Path) -> None:
+    manifest: ExampleManifest = ExampleManifest(RuntimeKind.TRITON, Precision.FLOAT16, "clip_encoder", 77, 2.0)
+    ExportManifestFile.write(tmp_path, "example.json", manifest)
+    assert json.loads((tmp_path / "example.json").read_text(encoding="utf-8"))["runtime"] == "triton"
+    document: ExportManifestFile = ExportManifestFile.read(tmp_path, "example.json", "example")
+    assert document.path == tmp_path / "example.json"
+    assert document.enum("runtime", RuntimeKind) is RuntimeKind.TRITON
+    assert document.enum("precision", Precision) is Precision.FLOAT16
+    assert document.string("encoder") == "clip_encoder"
+    assert document.integer("token_limit") == 77
+    assert document.number("scale") == 2.0
+    assert document.number("token_limit") == 77.0
+    assert document.has("encoder")
+    assert not document.has("decoder")
+
+
+def test_manifest_file_rejects_missing_files_keys_and_wrong_types(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match=r"no detector export in .*: example\.json is missing"):
+        ExportManifestFile.read(tmp_path, "example.json", "detector")
+    (tmp_path / "example.json").write_text("[1]", encoding="utf-8")
+    with pytest.raises(TypeError, match="JSON object"):
+        ExportManifestFile.read(tmp_path, "example.json", "detector")
+    (tmp_path / "example.json").write_text(
+        json.dumps({"flag": True, "name": 3, "runtime": "tensorflow"}), encoding="utf-8"
+    )
+    document: ExportManifestFile = ExportManifestFile.read(tmp_path, "example.json", "detector")
+    with pytest.raises(KeyError, match="lacks 'missing'"):
+        document.string("missing")
+    with pytest.raises(TypeError, match=r"name .* must be str"):
+        document.string("name")
+    with pytest.raises(TypeError, match=r"flag .* must be int"):
+        document.integer("flag")
+    with pytest.raises(TypeError, match=r"flag .* must be float"):
+        document.number("flag")
+    with pytest.raises(ValueError, match="tensorflow"):
+        document.enum("runtime", RuntimeKind)
+
+
+def test_manifest_file_checks_the_recorded_graphs() -> None:
+    ExportManifestFile.require_graphs(RuntimeKind.ONNX, {"encoder": "encoder.onnx"})
+    with pytest.raises(ValueError, match="ONNX Runtime or Triton"):
+        ExportManifestFile.require_graphs(RuntimeKind.PYTORCH, {"encoder": "encoder.onnx"})
+    with pytest.raises(ValueError, match=r"blank: \['decoder'\]"):
+        ExportManifestFile.require_graphs(RuntimeKind.TRITON, {"encoder": "clip_encoder", "decoder": " "})
