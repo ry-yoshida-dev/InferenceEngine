@@ -7,7 +7,7 @@ import numpy as np
 
 from ..array_types import Array
 from ..graph_runtime import GraphRuntime
-from ..onnx_protocols import OnnxSession
+from ..onnx_protocols import OnnxNodeArg, OnnxSession
 from ..options import Device, OnnxExecutionProvider
 
 
@@ -52,7 +52,7 @@ class OnnxGraphRuntime(GraphRuntime):
         ModuleNotFoundError
             If ONNX Runtime is not installed.
         TypeError
-            If a graph input has an element type without a NumPy counterpart.
+            If a graph input or output has an element type without a NumPy counterpart.
         """
         if not model_path.is_file():
             raise FileNotFoundError(f"no ONNX graph at {model_path}")
@@ -67,13 +67,8 @@ class OnnxGraphRuntime(GraphRuntime):
             OnnxSession,
             onnxruntime.InferenceSession(str(model_path), providers=[str(provider) for provider in providers]),
         )
-        self._input_types: dict[str, type[np.generic]] = {}
-        for graph_input in self._session.get_inputs():
-            element_type: type[np.generic] | None = self.ELEMENT_TYPES.get(graph_input.type)
-            if element_type is None:
-                raise TypeError(f"the graph input {graph_input.name!r} has the unsupported type {graph_input.type}.")
-            self._input_types[graph_input.name] = element_type
-        self._output_names: tuple[str, ...] = tuple(output.name for output in self._session.get_outputs())
+        self._input_types: dict[str, type[np.generic]] = self._element_types(self._session.get_inputs(), "input")
+        self._output_types: dict[str, type[np.generic]] = self._element_types(self._session.get_outputs(), "output")
 
     @classmethod
     def on_device(cls, model_path: Path, device: Device) -> "OnnxGraphRuntime":
@@ -143,7 +138,31 @@ class OnnxGraphRuntime(GraphRuntime):
         tuple[str, ...]
             Output names.
         """
-        return self._output_names
+        return tuple(self._output_types)
+
+    @property
+    def input_types(self) -> dict[str, type[np.generic]]:
+        """
+        Element type each input declares, which ``run`` converts the input to.
+
+        Returns
+        -------
+        dict[str, type[np.generic]]
+            NumPy type of every input, in graph order.
+        """
+        return dict(self._input_types)
+
+    @property
+    def output_types(self) -> dict[str, type[np.generic]]:
+        """
+        Element type each output declares.
+
+        Returns
+        -------
+        dict[str, type[np.generic]]
+            NumPy type of every output, in graph order.
+        """
+        return dict(self._output_types)
 
     @property
     def providers(self) -> tuple[OnnxExecutionProvider, ...]:
@@ -161,5 +180,16 @@ class OnnxGraphRuntime(GraphRuntime):
         feed: dict[str, Array] = {
             name: np.ascontiguousarray(values, dtype=self._input_types[name]) for name, values in inputs.items()
         }
-        outputs: list[object] = list(self._session.run(list(self._output_names), feed))
-        return {name: np.asarray(value) for name, value in zip(self._output_names, outputs, strict=True)}
+        output_names: list[str] = list(self._output_types)
+        outputs: list[object] = list(self._session.run(output_names, feed))
+        return {name: np.asarray(value) for name, value in zip(output_names, outputs, strict=True)}
+
+    @classmethod
+    def _element_types(cls, node_args: Sequence[OnnxNodeArg], kind: str) -> dict[str, type[np.generic]]:
+        element_types: dict[str, type[np.generic]] = {}
+        for node_arg in node_args:
+            element_type: type[np.generic] | None = cls.ELEMENT_TYPES.get(node_arg.type)
+            if element_type is None:
+                raise TypeError(f"the graph {kind} {node_arg.name!r} has the unsupported type {node_arg.type}.")
+            element_types[node_arg.name] = element_type
+        return element_types

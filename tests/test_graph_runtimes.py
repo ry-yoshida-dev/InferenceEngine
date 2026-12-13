@@ -1,9 +1,8 @@
 import inspect
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
-from typing import ClassVar
+from types import ModuleType
 
 import numpy as np
 import pytest
@@ -20,8 +19,11 @@ from inference_engine import (
     TorchGraphRuntime,
     TorchRuntime,
     TritonGraphRuntime,
+    TritonModelConfig,
+    TritonModelRepository,
     TritonProtocol,
 )
+from inference_engine.testing import InProcessInferInput, InProcessTritonServer
 
 
 class Scorer(torch.nn.Module):
@@ -154,104 +156,30 @@ def test_export_rejects_unknown_inputs_and_suffixes(tmp_path: Path) -> None:
         OnnxExporter().export(build_scorer(), inputs, ("p", "s"), {}, tmp_path / "scorer.pt")
 
 
-class FakeInferInput:
-    def __init__(self, name: str, shape: list[int], datatype: str) -> None:
-        self.name: str = name
-        self.shape: list[int] = shape
-        self.datatype: str = datatype
-        self.data: Array | None = None
-
-    def set_data_from_numpy(self, input_tensor: Array) -> "FakeInferInput":
-        self.data = input_tensor
-        return self
-
-
-class FakeInferResult:
-    def __init__(self, outputs: dict[str, Array]) -> None:
-        self.outputs: dict[str, Array] = outputs
-
-    def as_numpy(self, name: str) -> Array | None:
-        return self.outputs.get(name)
-
-
-class FakeTritonClient:
-    """Serves one ONNX graph in-process the way a Triton server answers ``tritonclient``."""
-
-    DATATYPES: ClassVar[dict[str, str]] = {"float32": "FP32", "int64": "INT64"}
-
-    def __init__(self, graph: OnnxGraphRuntime, protocol: TritonProtocol, metadata: dict[str, object]) -> None:
-        self.graph: OnnxGraphRuntime = graph
-        self.protocol: TritonProtocol = protocol
-        self.metadata: dict[str, object] = metadata
-        self.is_ready: bool = True
-
-    def is_model_ready(self, model_name: str, model_version: str) -> bool:
-        return self.is_ready and model_name == "scorer" and model_version == ""
-
-    def get_model_metadata(self, model_name: str, model_version: str, **options: bool) -> object:
-        assert options == ({"as_json": True} if self.protocol is TritonProtocol.GRPC else {})
-        return self.metadata
-
-    def infer(
-        self, model_name: str, inputs: Sequence[FakeInferInput], model_version: str, outputs: Sequence[object]
-    ) -> FakeInferResult:
-        assert model_name == "scorer"
-        assert model_version == ""
-        feed: dict[str, Array] = {}
-        for request in inputs:
-            assert request.data is not None
-            assert list(request.data.shape) == request.shape
-            assert self.DATATYPES[str(request.data.dtype)] == request.datatype
-            feed[request.name] = request.data
-        computed: dict[str, Array] = self.graph.run(feed)
-        return FakeInferResult({str(name): computed[str(name)] for name in outputs})
-
-
-def scorer_metadata() -> dict[str, object]:
-    return {
-        "name": "scorer",
-        "inputs": [
-            {"name": "features", "datatype": "FP32", "shape": [-1, 3]},
-            {"name": "token_ids", "datatype": "INT64", "shape": [-1]},
-        ],
-        "outputs": [
-            {"name": "projected", "datatype": "FP32", "shape": [-1, 4]},
-            {"name": "scores", "datatype": "FP32", "shape": [-1, 4]},
-        ],
-    }
-
-
-def serve(
-    monkeypatch: pytest.MonkeyPatch,
-    onnx_path: Path,
-    protocol: TritonProtocol,
-    metadata: dict[str, object] | None = None,
-) -> FakeTritonClient:
-    client: FakeTritonClient = FakeTritonClient(
-        OnnxGraphRuntime(onnx_path, (OnnxExecutionProvider.CPU,)),
-        protocol,
-        scorer_metadata() if metadata is None else metadata,
+@pytest.fixture(scope="module")
+def triton_repository(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root: Path = tmp_path_factory.mktemp("model_repository")
+    OnnxExporter().export(
+        build_scorer(),
+        {"features": torch.randn(2, 3), "token_ids": torch.tensor([1, 2])},
+        ("projected", "scores"),
+        {"features": {0: "batch"}, "token_ids": {0: "batch"}},
+        TritonModelRepository(root).add_model("scorer", TritonModelConfig()),
     )
+    return root
 
-    def connect(url: str) -> FakeTritonClient:
-        assert url == "localhost:8000"
-        return client
 
-    def request_output(name: str) -> str:
-        return name
-
-    module: SimpleNamespace = SimpleNamespace(
-        InferenceServerClient=connect, InferInput=FakeInferInput, InferRequestedOutput=request_output
-    )
-    monkeypatch.setitem(sys.modules, protocol.client_module, module)
-    return client
+def serve(monkeypatch: pytest.MonkeyPatch, repository: Path, protocol: TritonProtocol) -> InProcessTritonServer:
+    server: InProcessTritonServer = InProcessTritonServer(repository, protocol, "localhost:8000")
+    monkeypatch.setitem(sys.modules, protocol.client_module, server.client_module())
+    return server
 
 
 @pytest.mark.parametrize("protocol", list(TritonProtocol))
 def test_triton_graph_matches_the_module_and_converts_inputs(
-    monkeypatch: pytest.MonkeyPatch, onnx_path: Path, protocol: TritonProtocol
+    monkeypatch: pytest.MonkeyPatch, triton_repository: Path, protocol: TritonProtocol
 ) -> None:
-    serve(monkeypatch, onnx_path, protocol)
+    server: InProcessTritonServer = serve(monkeypatch, triton_repository, protocol)
     graph: TritonGraphRuntime = TritonGraphRuntime("localhost:8000", "scorer", protocol)
     assert graph.input_names == ("features", "token_ids")
     assert graph.output_names == ("projected", "scores")
@@ -263,25 +191,51 @@ def test_triton_graph_matches_the_module_and_converts_inputs(
     )
     for name in graph.output_names:
         np.testing.assert_allclose(outputs[name].astype(np.float64), expected[name].astype(np.float64), atol=1e-6)
+    assert server.requests == ["scorer"]
 
 
-def test_triton_model_that_is_not_ready_raises(monkeypatch: pytest.MonkeyPatch, onnx_path: Path) -> None:
-    serve(monkeypatch, onnx_path, TritonProtocol.HTTP).is_ready = False
+def test_triton_model_that_is_not_ready_raises(monkeypatch: pytest.MonkeyPatch, triton_repository: Path) -> None:
+    serve(monkeypatch, triton_repository, TritonProtocol.HTTP)
     with pytest.raises(RuntimeError, match="not ready"):
-        TritonGraphRuntime("localhost:8000", "scorer")
+        TritonGraphRuntime("localhost:8000", "missing")
+    with pytest.raises(ConnectionError, match="localhost:8001"):
+        TritonGraphRuntime("localhost:8001", "scorer")
 
 
+@pytest.mark.parametrize(
+    ("metadata", "message"),
+    [
+        ({"inputs": [{"name": "text", "datatype": "BYTES"}], "outputs": []}, "BYTES"),
+        ({"inputs": [{"name": "features"}], "outputs": []}, "datatype"),
+    ],
+)
 def test_triton_inputs_of_unsupported_types_and_malformed_metadata_raise(
-    monkeypatch: pytest.MonkeyPatch, onnx_path: Path
+    monkeypatch: pytest.MonkeyPatch, triton_repository: Path, metadata: dict[str, object], message: str
 ) -> None:
-    metadata: dict[str, object] = scorer_metadata()
-    metadata["inputs"] = [{"name": "text", "datatype": "BYTES", "shape": [-1]}]
-    serve(monkeypatch, onnx_path, TritonProtocol.HTTP, metadata)
-    with pytest.raises(TypeError, match="BYTES"):
+    server: InProcessTritonServer = serve(monkeypatch, triton_repository, TritonProtocol.HTTP)
+
+    def describe(model_name: str, model_version: str, **options: bool) -> object:
+        return metadata
+
+    monkeypatch.setattr(server, "get_model_metadata", describe)
+    with pytest.raises(TypeError, match=message):
         TritonGraphRuntime("localhost:8000", "scorer")
-    serve(monkeypatch, onnx_path, TritonProtocol.HTTP, {"inputs": [{"name": "features"}], "outputs": []})
-    with pytest.raises(TypeError, match="datatype"):
-        TritonGraphRuntime("localhost:8000", "scorer")
+
+
+def test_in_process_server_rejects_requests_triton_would_reject(
+    monkeypatch: pytest.MonkeyPatch, triton_repository: Path
+) -> None:
+    server: InProcessTritonServer = serve(monkeypatch, triton_repository, TritonProtocol.GRPC)
+    with pytest.raises(ValueError, match="as_json"):
+        server.get_model_metadata("scorer", "")
+    features: InProcessInferInput = InProcessInferInput("features", [2, 3], "FP32")
+    with pytest.raises(ValueError, match="does not hold"):
+        server.infer("scorer", [features], "", ["scores"])
+    features.set_data_from_numpy(np.zeros((2, 3), dtype=np.float64))
+    with pytest.raises(ValueError, match="float64"):
+        server.infer("scorer", [features], "", ["scores"])
+    with pytest.raises(ValueError, match="not served"):
+        server.infer("scorer", [features], "2", ["scores"])
 
 
 def test_triton_needs_a_url_a_model_name_and_tritonclient(monkeypatch: pytest.MonkeyPatch) -> None:

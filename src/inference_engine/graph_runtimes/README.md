@@ -9,7 +9,7 @@ Implementations of `GraphRuntime`, each running a model graph of named arrays wi
 | Component | Description |
 | --------- | ----------- |
 | [pytorch.py](./pytorch.py) | `TorchGraphRuntime`: a PyTorch module taking keyword tensors, on the device and precision of a `TorchRuntime`. |
-| [onnx.py](./onnx.py) | `OnnxGraphRuntime`: an ONNX graph in ONNX Runtime, on execution providers chosen directly or from a `Device`. |
+| [onnx.py](./onnx.py) | `OnnxGraphRuntime`: an ONNX graph in ONNX Runtime, on execution providers chosen directly or from a `Device`; reports the element type of every input and output. |
 | [triton.py](./triton.py) | `TritonGraphRuntime`: a model served by a Triton Inference Server, over HTTP or gRPC. |
 
 ## Examples

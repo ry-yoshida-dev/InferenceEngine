@@ -57,3 +57,5 @@ OnnxExporter().export(
 triton_graph = TritonGraphRuntime("localhost:8001", "image_encoder", TritonProtocol.GRPC)
 triton_graph.run(inputs)["embeddings"]
 ```
+
+Tests of code reaching Triton need no server: `inference_engine.testing.InProcessTritonServer` serves a model repository with ONNX Runtime through a stand-in for `tritonclient` (see [testing/](src/inference_engine/testing/README.md)).

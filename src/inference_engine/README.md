@@ -17,4 +17,5 @@ Public package: the options choosing where and how a model runs, the runtimes ex
 | [graph_exports/](./graph_exports/README.md) | Export targets (ONNX files or a Triton repository) and `ExportedGraphOptions`, which opens exported graphs again. |
 | [triton_repository/](./triton_repository/README.md) | `TritonModelRepository` and `TritonModelConfig`, which lay out ONNX graphs for a Triton server. |
 | [triton_protocols/](./triton_protocols/README.md) | Typed views of the `tritonclient` objects in use. |
+| [testing/](./testing/README.md) | `InProcessTritonServer`, which serves a Triton model repository in-process for tests. |
 | [array_types.py](./array_types.py) | `Array`, the array type graphs take and return. |
