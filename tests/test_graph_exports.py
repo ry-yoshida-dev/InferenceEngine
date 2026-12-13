@@ -18,6 +18,7 @@ from inference_engine import (
     OnnxGraphRuntime,
     Precision,
     RuntimeKind,
+    RuntimeSettings,
     TritonModelConfig,
     TritonModelRepository,
     TritonProtocol,
@@ -88,6 +89,27 @@ def test_options_validate_and_refuse_pytorch(tmp_path: Path) -> None:
         ExportedGraphOptions(triton_url="")
     with pytest.raises(ValueError, match="not PyTorch"):
         ExportedGraphOptions().open(RuntimeKind.PYTORCH, Device.CPU, tmp_path, "encoder.onnx")
+
+
+@dataclass(frozen=True, kw_only=True)
+class ExampleSettings(RuntimeSettings):
+    weights_path: str
+
+
+def test_runtime_settings_validate_and_open_graphs_with_their_runtime(tmp_path: Path) -> None:
+    export_linear(tmp_path / "encoder.onnx")
+    settings: ExampleSettings = ExampleSettings(weights_path=str(tmp_path), device=Device.CPU, runtime=RuntimeKind.ONNX)
+    graph: GraphRuntime = settings.open_graph(tmp_path, "encoder.onnx")
+    assert isinstance(graph, OnnxGraphRuntime)
+    assert graph.providers == (OnnxExecutionProvider.CPU,)
+    assert settings.graph_options == ExportedGraphOptions()
+    with pytest.raises(ValueError, match="float32 only"):
+        ExampleSettings(weights_path="model", runtime=RuntimeKind.TRITON, precision=Precision.FLOAT16)
+    with pytest.raises(ValueError, match="triton_url"):
+        ExampleSettings(weights_path="model", triton_url=" ")
+    with pytest.raises(ValueError, match="not PyTorch"):
+        ExampleSettings(weights_path="model").open_graph(tmp_path, "encoder.onnx")
+    assert ExampleSettings(weights_path="model", precision=Precision.FLOAT16).runtime is RuntimeKind.PYTORCH
 
 
 @dataclass(frozen=True)

@@ -5,6 +5,7 @@ from .graph_exports import (
     GraphDestination,
     GraphExportTarget,
     OnnxFileTarget,
+    RuntimeSettings,
     TritonRepositoryTarget,
 )
 from .graph_runtime import GraphRuntime
@@ -28,6 +29,7 @@ __all__ = [
     "OnnxGraphRuntime",
     "Precision",
     "RuntimeKind",
+    "RuntimeSettings",
     "TorchGraphRuntime",
     "TorchRuntime",
     "TritonGraphRuntime",

@@ -37,7 +37,7 @@ torch_graph.run(inputs)["embeddings"]  # same values as
 onnx_graph.run(inputs)["embeddings"]
 ```
 
-Task packages export a model as a few graphs through a `GraphExportTarget` (`OnnxFileTarget` or `TritonRepositoryTarget`), record each graph's name in a manifest (`ExportManifestFile`), and reopen them with `ExportedGraphOptions.open`, so switching between ONNX Runtime and Triton needs no task code.
+Task packages export a model as a few graphs through a `GraphExportTarget` (`OnnxFileTarget` or `TritonRepositoryTarget`), record each graph's name in a manifest (`ExportManifestFile`), and reopen them with `ExportedGraphOptions.open`, so switching between ONNX Runtime and Triton needs no task code. Task settings inherit `RuntimeSettings` (device, precision, runtime, ONNX Runtime providers, Triton server), which validates those fields alike for every task and opens a graph of an export with `open_graph`.
 
 To serve the graph with Triton by hand, export it into a model repository, start the server on that directory, and connect:
 
