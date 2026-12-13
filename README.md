@@ -4,7 +4,7 @@
 
 `inference_engine` holds the part of inference that does not depend on the task: which framework runs a model (`RuntimeKind`), on which device (`Device`) and in which floating-point type (`Precision`), the runtimes executing it, and the export from PyTorch to ONNX. Task packages such as [OpenVocabularyClassification](https://github.com/ry-yoshida-dev/OpenVocabularyClassification), [OpenVocabularyDetector](https://github.com/ry-yoshida-dev/OpenVocabularyDetector) and [OpenVocabularySegmentation](https://github.com/ry-yoshida-dev/OpenVocabularySegmentation) keep their own pre-processing and post-processing and share these instead of defining their own.
 
-A `GraphRuntime` runs one model graph that takes and returns named arrays, so the same task code drives a PyTorch module, an ONNX graph or a model on a Triton server:
+A `GraphRuntime` runs one model graph that takes and returns named arrays, so the same task code drives a PyTorch module, an ONNX graph or a model on a Triton server. `run_tensors` takes and returns tensors instead: a `TorchGraphRuntime` keeps them on its device, so features passed from one graph to the next are not copied to the CPU, and the other runtimes copy them through NumPy:
 
 | Runtime | Framework | Devices | Precisions |
 | ------- | --------- | ------- | ---------- |

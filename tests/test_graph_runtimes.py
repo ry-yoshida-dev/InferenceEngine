@@ -82,6 +82,36 @@ def test_torch_graph_widens_bfloat16_outputs() -> None:
     assert outputs["scores"].dtype == np.float32
 
 
+def tensors_of(inputs: dict[str, Array]) -> dict[str, torch.Tensor]:
+    return {name: torch.from_numpy(values) for name, values in inputs.items()}
+
+
+def test_torch_graph_runs_tensors_in_the_module_precision_without_numpy() -> None:
+    inputs: dict[str, Array] = example_inputs(4)
+    expected: dict[str, Array] = torch_graph().run(inputs)
+    outputs: dict[str, torch.Tensor] = torch_graph(Precision.BFLOAT16).run_tensors(tensors_of(inputs))
+    assert list(outputs) == ["projected", "scores"]
+    assert outputs["scores"].dtype == torch.bfloat16
+    assert not outputs["scores"].requires_grad
+    np.testing.assert_allclose(outputs["scores"].float().numpy(), expected["scores"].astype(np.float64), atol=0.1)
+    float_outputs: dict[str, torch.Tensor] = torch_graph().run_tensors(tensors_of(inputs))
+    for name, values in expected.items():
+        np.testing.assert_array_equal(float_outputs[name].numpy(), values)
+    with pytest.raises(ValueError, match=r"missing \['token_ids'\]"):
+        torch_graph().run_tensors({"features": torch.zeros(2, 3)})
+
+
+def test_onnx_graph_runs_tensors_through_numpy_on_the_cpu(onnx_path: Path) -> None:
+    inputs: dict[str, Array] = example_inputs(3)
+    expected: dict[str, Array] = torch_graph().run(inputs)
+    tensors: dict[str, torch.Tensor] = tensors_of(inputs)
+    tensors["features"] = tensors["features"].to(torch.bfloat16)
+    outputs: dict[str, torch.Tensor] = OnnxGraphRuntime.on_device(onnx_path, Device.CPU).run_tensors(tensors)
+    assert outputs["scores"].device.type == "cpu"
+    assert outputs["scores"].dtype == torch.float32
+    np.testing.assert_allclose(outputs["scores"].numpy(), expected["scores"].astype(np.float64), atol=0.05)
+
+
 def test_missing_and_unexpected_inputs_raise() -> None:
     graph: GraphRuntime = torch_graph()
     inputs: dict[str, Array] = example_inputs(2)

@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import cast
 
 import numpy as np
@@ -15,7 +15,8 @@ class TorchGraphRuntime(GraphRuntime):
 
     The module takes its inputs as keyword arguments named as ``input_names`` and returns one tensor, or a tuple of
     tensors in ``output_names`` order. Floating-point inputs are cast to the runtime precision; other inputs keep their
-    type. Outputs come back on the CPU, bfloat16 widened to float32, which NumPy lacks.
+    type. ``run`` returns outputs on the CPU, bfloat16 widened to float32, which NumPy lacks; ``run_tensors`` returns
+    them as the module did, on the runtime device.
     """
 
     def __init__(
@@ -89,24 +90,49 @@ class TorchGraphRuntime(GraphRuntime):
         """
         return self._runtime
 
+    def run_tensors(self, inputs: Mapping[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+        """
+        Run the module on tensors without copying them through NumPy.
+
+        Parameters
+        ----------
+        inputs : Mapping[str, torch.Tensor]
+            Exactly the inputs of ``input_names``; floating-point inputs are cast to the runtime precision, and every
+            input is moved to the runtime device when it is elsewhere.
+
+        Returns
+        -------
+        dict[str, torch.Tensor]
+            Every output of ``output_names``, in that order, as the module returned it on the runtime device.
+
+        Raises
+        ------
+        ValueError
+            If an input is missing or not taken by the graph.
+        """
+        return self._forward(self._checked(inputs))
+
     def _run(self, inputs: dict[str, Array]) -> dict[str, Array]:
-        tensors: dict[str, torch.Tensor] = {name: self._to_tensor(values) for name, values in inputs.items()}
+        outputs: dict[str, torch.Tensor] = self._forward(
+            {name: torch.from_numpy(np.ascontiguousarray(values)) for name, values in inputs.items()}
+        )
+        return {name: self.to_array(tensor) for name, tensor in outputs.items()}
+
+    def _forward(self, inputs: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+        tensors: dict[str, torch.Tensor] = {
+            name: self._runtime.to_model_input(tensor)
+            if tensor.is_floating_point()
+            else self._runtime.to_device(tensor)
+            for name, tensor in inputs.items()
+        }
         with torch.inference_mode():
             outputs: object = self._module(**tensors)
         values: tuple[object, ...] = cast(tuple[object, ...], outputs) if isinstance(outputs, tuple) else (outputs,)
         if len(values) != len(self._output_names):
             raise RuntimeError(f"the module returned {len(values)} outputs, not {len(self._output_names)}.")
-        return {name: self._to_array(value) for name, value in zip(self._output_names, values, strict=True)}
-
-    def _to_tensor(self, values: Array) -> torch.Tensor:
-        tensor: torch.Tensor = torch.from_numpy(np.ascontiguousarray(values))
-        return self._runtime.to_model_input(tensor) if tensor.is_floating_point() else self._runtime.to_device(tensor)
-
-    @staticmethod
-    def _to_array(value: object) -> Array:
-        if not isinstance(value, torch.Tensor):
-            raise TypeError(f"the module must return tensors. got {type(value)}")
-        tensor: torch.Tensor = value.detach()
-        if tensor.dtype == torch.bfloat16:
-            tensor = tensor.float()
-        return tensor.cpu().numpy()
+        results: dict[str, torch.Tensor] = {}
+        for name, value in zip(self._output_names, values, strict=True):
+            if not isinstance(value, torch.Tensor):
+                raise TypeError(f"the module must return tensors. got {type(value)}")
+            results[name] = value.detach()
+        return results
