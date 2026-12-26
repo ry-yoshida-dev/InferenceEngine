@@ -12,9 +12,11 @@ from inference_engine import (
     Array,
     Device,
     GraphRuntime,
+    OnnxAccelerator,
     OnnxExecutionProvider,
     OnnxExporter,
     OnnxGraphRuntime,
+    OnnxRuntimeOptions,
     Precision,
     TorchGraphRuntime,
     TorchRuntime,
@@ -107,7 +109,7 @@ def test_onnx_graph_runs_tensors_of_the_module_on_the_cpu(onnx_path: Path) -> No
     expected: dict[str, Array] = torch_graph().run(inputs)
     tensors: dict[str, torch.Tensor] = tensors_of(inputs)
     tensors["features"] = tensors["features"].to(torch.bfloat16)
-    outputs: dict[str, torch.Tensor] = OnnxGraphRuntime.on_device(onnx_path, Device.CPU).run_tensors(tensors)
+    outputs: dict[str, torch.Tensor] = OnnxGraphRuntime(onnx_path, Device.CPU).run_tensors(tensors)
     assert outputs["scores"].device.type == "cpu"
     assert outputs["scores"].dtype == torch.float32
     np.testing.assert_allclose(outputs["scores"].numpy(), expected["scores"].astype(np.float64), atol=0.05)
@@ -136,7 +138,7 @@ def test_repeated_names_raise() -> None:
 
 
 def test_onnx_graph_matches_the_module_on_another_batch_size(onnx_path: Path) -> None:
-    graph: OnnxGraphRuntime = OnnxGraphRuntime(onnx_path, (OnnxExecutionProvider.CPU,))
+    graph: OnnxGraphRuntime = OnnxGraphRuntime(onnx_path, Device.CPU)
     assert graph.input_names == ("features", "token_ids")
     assert graph.output_names == ("projected", "scores")
     assert graph.providers == (OnnxExecutionProvider.CPU,)
@@ -149,7 +151,7 @@ def test_onnx_graph_matches_the_module_on_another_batch_size(onnx_path: Path) ->
 
 def test_onnx_graph_converts_inputs_to_the_declared_types(onnx_path: Path) -> None:
     inputs: dict[str, Array] = example_inputs(3)
-    outputs: dict[str, Array] = OnnxGraphRuntime.on_device(onnx_path, Device.CPU).run(
+    outputs: dict[str, Array] = OnnxGraphRuntime(onnx_path, Device.CPU).run(
         {"features": inputs["features"].astype(np.float64), "token_ids": inputs["token_ids"].astype(np.int32)}
     )
     assert outputs["scores"].dtype == np.float32
@@ -157,7 +159,7 @@ def test_onnx_graph_converts_inputs_to_the_declared_types(onnx_path: Path) -> No
 
 def test_missing_graph_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
-        OnnxGraphRuntime(tmp_path / "missing.onnx", (OnnxExecutionProvider.CPU,))
+        OnnxGraphRuntime(tmp_path / "missing.onnx", Device.CPU)
 
 
 @pytest.mark.skipif(
@@ -165,7 +167,7 @@ def test_missing_graph_raises(tmp_path: Path) -> None:
 )
 def test_unavailable_provider_raises(onnx_path: Path) -> None:
     with pytest.raises(RuntimeError, match="TensorrtExecutionProvider"):
-        OnnxGraphRuntime(onnx_path, (OnnxExecutionProvider.TENSORRT,))
+        OnnxGraphRuntime(onnx_path, Device.CUDA, OnnxRuntimeOptions(accelerator=OnnxAccelerator.TENSORRT))
 
 
 def test_export_rejects_dynamic_axes_with_an_example_size_of_one(tmp_path: Path) -> None:

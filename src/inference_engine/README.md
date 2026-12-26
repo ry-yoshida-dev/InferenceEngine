@@ -8,7 +8,8 @@ Public package: the options choosing where and how a model runs, the runtimes ex
 
 | Component | Description |
 | --------- | ----------- |
-| [options/](./options/README.md) | `Device`, `Precision`, `RuntimeKind`, `OnnxExecutionProvider`, `TritonProtocol` and `TritonInstanceKind`. |
+| [options/](./options/README.md) | `Device`, `Precision`, `RuntimeKind`, `TritonProtocol` and `TritonInstanceKind`. |
+| [onnx_runtime/](./onnx_runtime/README.md) | `OnnxAccelerator`, `OnnxExecutionProvider` and `OnnxRuntimeOptions`: the ONNX Runtime accelerator, its provider chain and the TensorRT, CUDA and Core ML provider options. |
 | [runtimes/](./runtimes/README.md) | `TorchRuntime`, which places PyTorch models and inputs on a device and precision. |
 | [graph_runtime.py](./graph_runtime.py) | `GraphRuntime`, the base of runtimes executing a graph of named arrays. |
 | [graph_runtimes/](./graph_runtimes/README.md) | `TorchGraphRuntime`, `OnnxGraphRuntime` and `TritonGraphRuntime`. |

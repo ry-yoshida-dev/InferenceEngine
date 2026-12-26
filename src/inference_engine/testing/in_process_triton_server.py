@@ -7,7 +7,7 @@ import numpy as np
 
 from ..array_types import Array
 from ..graph_runtimes import OnnxGraphRuntime, TritonGraphRuntime
-from ..options import OnnxExecutionProvider, TritonProtocol
+from ..options import Device, TritonProtocol
 from ..triton_repository import TritonModelRepository
 from .in_process_infer_input import InProcessInferInput
 from .in_process_infer_result import InProcessInferResult
@@ -165,5 +165,5 @@ class InProcessTritonServer:
 
     def _graph(self, model_name: str) -> OnnxGraphRuntime:
         if model_name not in self._graphs:
-            self._graphs[model_name] = OnnxGraphRuntime(self._path(model_name), (OnnxExecutionProvider.CPU,))
+            self._graphs[model_name] = OnnxGraphRuntime(self._path(model_name), Device.CPU)
         return self._graphs[model_name]

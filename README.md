@@ -30,14 +30,28 @@ torch_graph = TorchGraphRuntime(
     encoder, TorchRuntime(Device.AUTO, Precision.FLOAT32), ("pixel_values",), ("embeddings",)
 )
 OnnxExporter().export(encoder, {"pixel_values": example_pixels}, ("embeddings",), {"pixel_values": {0: "batch"}}, path)
-onnx_graph = OnnxGraphRuntime.on_device(path, Device.AUTO)
+onnx_graph = OnnxGraphRuntime(path, Device.AUTO)
 
 inputs = {"pixel_values": pixel_values}
 torch_graph.run(inputs)["embeddings"]  # same values as
 onnx_graph.run(inputs)["embeddings"]
 ```
 
-Task packages export a model as a few graphs through a `GraphExportTarget` (`OnnxFileTarget` or `TritonRepositoryTarget`), record each graph's name in a manifest (`ExportManifestFile`), and reopen them with `ExportedGraphOptions.open`, so switching between ONNX Runtime and Triton needs no task code. Task settings inherit `RuntimeSettings` (device, precision, runtime, ONNX Runtime providers, Triton server), which validates those fields alike for every task and opens a graph of an export with `open_graph`.
+Task packages export a model as a few graphs through a `GraphExportTarget` (`OnnxFileTarget` or `TritonRepositoryTarget`), record each graph's name in a manifest (`ExportManifestFile`), and reopen them with `ExportedGraphOptions.open`, so switching between ONNX Runtime and Triton needs no task code. Task settings inherit `RuntimeSettings` (device, precision, runtime, ONNX Runtime options, Triton server), which validates those fields alike for every task and opens a graph of an export with `open_graph`.
+
+ONNX Runtime is configured by intent in `onnx_runtime` (`OnnxRuntimeOptions`): an `accelerator` (`auto` follows the device), from which the provider chain is derived, and the options of each provider, e.g. FP16 kernels and the engine cache of TensorRT. Every field builds from a Hydra YAML section with `DataclassInitializer` (see [onnx_runtime/](src/inference_engine/onnx_runtime/README.md)):
+
+```yaml
+device: cuda
+runtime: onnx
+onnx_runtime:
+  accelerator: tensorrt  # TensorRT, then CUDA, then CPU
+  tensorrt:
+    is_fp16_enabled: true
+    engine_cache_directory: /var/cache/trt/engines
+```
+
+Breaking changes and their migration are listed in [CHANGELOG.md](CHANGELOG.md).
 
 To serve the graph with Triton by hand, export it into a model repository, start the server on that directory, and connect:
 

@@ -13,8 +13,8 @@ Where the graphs of an exported model go and how they run again, written once fo
 | [triton_repository_target.py](./triton_repository_target.py) | `TritonRepositoryTarget`: `<prefix>_<role>` models of a Triton model repository. |
 | [graph_destination.py](./graph_destination.py) | `GraphDestination`: the name to record and the path to export one graph to. |
 | [export_manifest_file.py](./export_manifest_file.py) | `ExportManifestFile`: the JSON manifest of an export directory, with typed accessors, enum values and the checks every manifest shares. |
-| [exported_graph_options.py](./exported_graph_options.py) | `ExportedGraphOptions`: ONNX Runtime providers and the Triton server, opening a graph by its recorded name. |
-| [runtime_settings.py](./runtime_settings.py) | `RuntimeSettings`: device, precision, runtime and exported-graph options, the base of every task's settings, validated alike and opening a graph of an export. |
+| [exported_graph_options.py](./exported_graph_options.py) | `ExportedGraphOptions`: ONNX Runtime options and the Triton server, opening a graph by its recorded name. |
+| [runtime_settings.py](./runtime_settings.py) | `RuntimeSettings`: device, precision, runtime and exported-graph options, the base of every task's settings, validated alike (precision and ONNX Runtime accelerator against the device) and opening a graph of an export. |
 
 ## Examples
 

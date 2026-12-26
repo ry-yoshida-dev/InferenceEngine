@@ -10,7 +10,8 @@ from torch.utils.dlpack import from_dlpack
 from ..array_types import Array
 from ..graph_runtime import GraphRuntime
 from ..onnx_protocols import OnnxIOBinding, OnnxNodeArg, OnnxSession, OnnxValue
-from ..options import Device, OnnxExecutionProvider
+from ..onnx_runtime import OnnxExecutionProvider, OnnxRuntimeOptions
+from ..options import Device
 
 
 class OnnxGraphRuntime(GraphRuntime):
@@ -47,25 +48,31 @@ class OnnxGraphRuntime(GraphRuntime):
         np.bool_: torch.bool,
     }
 
-    def __init__(self, model_path: Path, providers: Sequence[OnnxExecutionProvider]) -> None:
+    def __init__(self, model_path: Path, device: Device, options: OnnxRuntimeOptions | None = None) -> None:
         """
-        Open an inference session on a graph.
+        Open an inference session on a graph, on the providers ``options`` derives for ``device``.
+
+        The TensorRT and CUDA providers run on the current CUDA device of PyTorch, the device ``TorchRuntime`` places
+        tensors on, so ``run_tensors`` binds the tensors of a PyTorch pipeline without copies.
 
         Parameters
         ----------
         model_path : Path
             ``.onnx`` file; external weights saved next to it are found by ONNX Runtime.
-        providers : Sequence[OnnxExecutionProvider]
-            Execution providers in priority order.
+        device : Device
+            Device of the settings, which ``options.accelerator`` must suit.
+        options : OnnxRuntimeOptions | None
+            Accelerator and provider options; None takes ``OnnxRuntimeOptions()``, whose accelerator follows
+            ``device``.
 
         Raises
         ------
         FileNotFoundError
             If ``model_path`` does not exist.
         ValueError
-            If ``providers`` is empty.
+            If the accelerator cannot run on ``device``.
         RuntimeError
-            If a provider is not offered by the installed ONNX Runtime.
+            If a derived provider is not offered by the installed ONNX Runtime, or ONNX Runtime could not create it.
         ModuleNotFoundError
             If ONNX Runtime is not installed.
         TypeError
@@ -73,45 +80,32 @@ class OnnxGraphRuntime(GraphRuntime):
         """
         if not model_path.is_file():
             raise FileNotFoundError(f"no ONNX graph at {model_path}")
-        if not providers:
-            raise ValueError("providers must not be empty.")
-        unavailable: list[str] = [str(provider) for provider in providers if provider not in self.available_providers()]
-        if unavailable:
-            raise RuntimeError(f"ONNX Runtime does not offer the providers {unavailable}.")
+        runtime_options: OnnxRuntimeOptions = OnnxRuntimeOptions() if options is None else options
+        session_providers: list[tuple[str, dict[str, str]]] = runtime_options.session_providers(
+            device, self.available_providers(), self._cuda_device_id()
+        )
         import onnxruntime
 
         self._session: OnnxSession = cast(
-            OnnxSession,
-            onnxruntime.InferenceSession(str(model_path), providers=[str(provider) for provider in providers]),
+            OnnxSession, onnxruntime.InferenceSession(str(model_path), providers=session_providers)
         )
+        created: list[str] = self._session.get_providers()
+        failed: list[str] = [name for name, _ in session_providers if name not in created]
+        if failed:
+            # ONNX Runtime only logs a warning when a provider fails to load, e.g. for missing CUDA libraries.
+            raise RuntimeError(
+                f"ONNX Runtime could not create the providers {failed} and fell back to {created}; "
+                + "see its log for the missing libraries."
+            )
         self._input_types: dict[str, type[np.generic]] = self._element_types(self._session.get_inputs(), "input")
         self._output_types: dict[str, type[np.generic]] = self._element_types(self._session.get_outputs(), "output")
-        first_provider: OnnxExecutionProvider = OnnxExecutionProvider(self._session.get_providers()[0])
+        first_provider: OnnxExecutionProvider = OnnxExecutionProvider(created[0])
         self._is_cuda_session: bool = first_provider.is_cuda
         self._device_id: int = self._device_id_of(self._session, first_provider)
         self._tensor_device: torch.device = (
             torch.device("cuda", self._device_id) if self._is_cuda_session else torch.device("cpu")
         )
         self._is_dlpack_supported: bool = hasattr(onnxruntime.OrtValue, "__dlpack__")
-
-    @classmethod
-    def on_device(cls, model_path: Path, device: Device) -> "OnnxGraphRuntime":
-        """
-        Open a graph on the providers of a device, as ``OnnxExecutionProvider.for_device`` picks them.
-
-        Parameters
-        ----------
-        model_path : Path
-            ``.onnx`` file.
-        device : Device
-            Device to run on.
-
-        Returns
-        -------
-        OnnxGraphRuntime
-            Runtime of the graph.
-        """
-        return cls(model_path, OnnxExecutionProvider.for_device(device, cls.available_providers()))
 
     @staticmethod
     def available_providers() -> frozenset[OnnxExecutionProvider]:
@@ -201,6 +195,19 @@ class OnnxGraphRuntime(GraphRuntime):
         return tuple(OnnxExecutionProvider(name) for name in self._session.get_providers())
 
     @property
+    def provider_options(self) -> dict[OnnxExecutionProvider, dict[str, str]]:
+        """
+        Options every session provider runs with, as ONNX Runtime reports them, defaults included.
+
+        Returns
+        -------
+        dict[OnnxExecutionProvider, dict[str, str]]
+            Options keyed by ONNX Runtime option name, for every provider of ``providers``.
+        """
+        reported: dict[str, dict[str, str]] = self._session.get_provider_options()
+        return {provider: dict(reported.get(str(provider), {})) for provider in self.providers}
+
+    @property
     def tensor_device(self) -> torch.device:
         """
         Memory of the first session provider, where ``run_tensors`` binds inputs and returns outputs.
@@ -280,6 +287,10 @@ class OnnxGraphRuntime(GraphRuntime):
         output_names: list[str] = list(self._output_types)
         outputs: list[object] = list(self._session.run(output_names, feed))
         return {name: np.asarray(value) for name, value in zip(output_names, outputs, strict=True)}
+
+    @staticmethod
+    def _cuda_device_id() -> int:
+        return torch.cuda.current_device() if torch.cuda.is_available() else 0
 
     @staticmethod
     def _device_id_of(session: OnnxSession, provider: OnnxExecutionProvider) -> int:

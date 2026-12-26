@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "inference-engine"
-version = "0.0.1"
+version = "0.1.0"
 authors = [
   { name = "Ryuto Yoshida" },
 ]
@@ -28,7 +28,15 @@ Homepage = "https://github.com/ry-yoshida-dev/InferenceEngine"
 [project.optional-dependencies]
 onnx = ["onnx", "onnxscript", "onnxruntime>=1.32"]
 triton = ["tritonclient[http,grpc]"]
-dev = ["inference-engine[onnx,triton]", "pytest>=8.0", "mypy", "basedpyright", "ruff"]
+dev = [
+    "inference-engine[onnx,triton]",
+    "dataclass-initializer @ git+https://github.com/ry-yoshida-dev/DataclassInitializer.git",
+    "omegaconf>=2.3",
+    "pytest>=8.0",
+    "mypy",
+    "basedpyright",
+    "ruff",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

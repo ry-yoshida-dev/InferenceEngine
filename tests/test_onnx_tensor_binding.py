@@ -7,7 +7,15 @@ import pytest
 import torch
 from onnx import TensorProto, helper
 
-from inference_engine import Array, GraphRuntime, OnnxExecutionProvider, OnnxGraphRuntime
+from inference_engine import (
+    Array,
+    Device,
+    GraphRuntime,
+    OnnxAccelerator,
+    OnnxExecutionProvider,
+    OnnxGraphRuntime,
+    OnnxRuntimeOptions,
+)
 
 IS_CUDA_SESSION_AVAILABLE: bool = (
     torch.cuda.is_available() and OnnxExecutionProvider.CUDA in OnnxGraphRuntime.available_providers()
@@ -52,7 +60,7 @@ def graph_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def cpu_graph(path: Path) -> OnnxGraphRuntime:
-    return OnnxGraphRuntime(path, (OnnxExecutionProvider.CPU,))
+    return OnnxGraphRuntime(path, Device.CPU)
 
 
 def forbid_numpy(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -157,14 +165,12 @@ def run_on_cuda(graph: OnnxGraphRuntime, monkeypatch: pytest.MonkeyPatch) -> Non
 
 @pytest.mark.skipif(not IS_CUDA_SESSION_AVAILABLE, reason="needs CUDA in PyTorch and ONNX Runtime")
 def test_cuda_session_keeps_tensors_on_the_gpu(monkeypatch: pytest.MonkeyPatch, graph_path: Path) -> None:
-    run_on_cuda(OnnxGraphRuntime(graph_path, (OnnxExecutionProvider.CUDA, OnnxExecutionProvider.CPU)), monkeypatch)
+    run_on_cuda(OnnxGraphRuntime(graph_path, Device.CUDA), monkeypatch)
 
 
 @pytest.mark.skipif(not IS_TENSORRT_SESSION_AVAILABLE, reason="needs CUDA in PyTorch and TensorRT in ONNX Runtime")
 def test_tensorrt_session_keeps_tensors_on_the_gpu(monkeypatch: pytest.MonkeyPatch, graph_path: Path) -> None:
     run_on_cuda(
-        OnnxGraphRuntime(
-            graph_path, (OnnxExecutionProvider.TENSORRT, OnnxExecutionProvider.CUDA, OnnxExecutionProvider.CPU)
-        ),
+        OnnxGraphRuntime(graph_path, Device.CUDA, OnnxRuntimeOptions(accelerator=OnnxAccelerator.TENSORRT)),
         monkeypatch,
     )

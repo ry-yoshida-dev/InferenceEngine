@@ -1,23 +1,24 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..graph_runtime import GraphRuntime
 from ..graph_runtimes import OnnxGraphRuntime, TritonGraphRuntime
-from ..options import Device, OnnxExecutionProvider, RuntimeKind, TritonProtocol
+from ..onnx_runtime import OnnxRuntimeOptions
+from ..options import Device, RuntimeKind, TritonProtocol
 
 
 @dataclass(frozen=True, kw_only=True)
 class ExportedGraphOptions:
     """
-    How exported graphs are run, for each runtime that runs them: the ONNX Runtime providers and the Triton server.
+    How exported graphs are run, for each runtime that runs them: ONNX Runtime in-process and the Triton server.
 
     Task settings carry these fields so a configuration switches between ONNX Runtime and Triton without changing
     anything else; each field is ignored by the other runtime.
 
     Attributes
     ----------
-    onnx_providers : tuple[OnnxExecutionProvider, ...]
-        ONNX Runtime providers in priority order, e.g. TensorRT, CUDA and CPU; empty takes those of the device.
+    onnx_runtime : OnnxRuntimeOptions
+        Accelerator and provider options of ONNX Runtime.
     triton_url : str
         ``host:port`` of the Triton server, by default port 8000 for HTTP and 8001 for gRPC.
     triton_protocol : TritonProtocol
@@ -26,16 +27,14 @@ class ExportedGraphOptions:
     Raises
     ------
     ValueError
-        If ``onnx_providers`` repeats a provider or ``triton_url`` is blank.
+        If ``triton_url`` is blank.
     """
 
-    onnx_providers: tuple[OnnxExecutionProvider, ...] = ()
+    onnx_runtime: OnnxRuntimeOptions = field(default_factory=OnnxRuntimeOptions)
     triton_url: str = "localhost:8000"
     triton_protocol: TritonProtocol = TritonProtocol.HTTP
 
     def __post_init__(self) -> None:
-        if len(set(self.onnx_providers)) != len(self.onnx_providers):
-            raise ValueError(f"onnx_providers must not repeat a provider. got {list(self.onnx_providers)}")
         if not self.triton_url.strip():
             raise ValueError("triton_url must not be blank.")
 
@@ -49,7 +48,7 @@ class ExportedGraphOptions:
             ``ONNX`` to run the file ``directory / name`` in-process, ``TRITON`` to call the model ``name`` of the
             server.
         device : Device
-            Device whose ONNX Runtime providers run the graph when ``onnx_providers`` is empty.
+            Device the ONNX Runtime providers are derived for; ignored by Triton, whose server places its models.
         directory : Path
             Export directory.
         name : str
@@ -63,14 +62,13 @@ class ExportedGraphOptions:
         Raises
         ------
         ValueError
-            If ``runtime`` is ``PYTORCH``, which runs no exported graph.
+            If ``runtime`` is ``PYTORCH``, which runs no exported graph, or the ONNX Runtime accelerator cannot run
+            on ``device``.
         """
         match runtime:
             case RuntimeKind.PYTORCH:
                 raise ValueError("exported graphs run in ONNX Runtime or Triton, not PyTorch.")
             case RuntimeKind.ONNX:
-                if self.onnx_providers:
-                    return OnnxGraphRuntime(directory / name, self.onnx_providers)
-                return OnnxGraphRuntime.on_device(directory / name, device)
+                return OnnxGraphRuntime(directory / name, device, self.onnx_runtime)
             case RuntimeKind.TRITON:
                 return TritonGraphRuntime(self.triton_url, name, self.triton_protocol)

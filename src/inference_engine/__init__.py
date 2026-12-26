@@ -11,25 +11,54 @@ from .graph_exports import (
 from .graph_runtime import GraphRuntime
 from .graph_runtimes import OnnxGraphRuntime, TorchGraphRuntime, TritonGraphRuntime
 from .onnx_exporter import OnnxExporter
-from .options import Device, OnnxExecutionProvider, Precision, RuntimeKind, TritonInstanceKind, TritonProtocol
+from .onnx_runtime import (
+    CoreMLComputeUnits,
+    CoreMLModelFormat,
+    CoreMLOptions,
+    CoreMLSpecializationStrategy,
+    CudaArenaExtendStrategy,
+    CudaOptions,
+    CudnnConvolutionAlgorithmSearch,
+    OnnxAccelerator,
+    OnnxExecutionProvider,
+    OnnxRuntimeOptions,
+    TensorRTOptions,
+)
+from .options import (
+    Device,
+    Precision,
+    RuntimeKind,
+    TritonInstanceKind,
+    TritonProtocol,
+)
 from .runtimes import TorchRuntime
 from .triton_repository import TritonModelConfig, TritonModelRepository
 
 __all__ = [
     "Array",
+    "CoreMLComputeUnits",
+    "CoreMLModelFormat",
+    "CoreMLOptions",
+    "CoreMLSpecializationStrategy",
+    "CudaArenaExtendStrategy",
+    "CudaOptions",
+    "CudnnConvolutionAlgorithmSearch",
     "Device",
     "ExportManifestFile",
     "ExportedGraphOptions",
     "GraphDestination",
     "GraphExportTarget",
     "GraphRuntime",
+    "OnnxAccelerator",
     "OnnxExecutionProvider",
     "OnnxExporter",
     "OnnxFileTarget",
     "OnnxGraphRuntime",
+    "OnnxRuntimeOptions",
     "Precision",
     "RuntimeKind",
     "RuntimeSettings",
+    "TensorRTOptions",
     "TorchGraphRuntime",
     "TorchRuntime",
     "TritonGraphRuntime",
