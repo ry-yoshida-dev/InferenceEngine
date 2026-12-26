@@ -30,7 +30,7 @@ onnx = ["onnx", "onnxscript", "onnxruntime>=1.32"]
 triton = ["tritonclient[http,grpc]"]
 dev = [
     "inference-engine[onnx,triton]",
-    "dataclass-initializer @ git+https://github.com/ry-yoshida-dev/DataclassInitializer.git",
+    "dataclass-initializer>=0.2.0",
     "omegaconf>=2.3",
     "pytest>=8.0",
     "mypy",
@@ -80,3 +80,12 @@ convention = "numpy"
 
 [tool.uv]
 exclude-newer = "7 days"
+exclude-newer-package = {dataclass-initializer = false}
+
+[[tool.uv.index]]
+name = "ry-yoshida-dev"
+url = "https://ry-yoshida-dev.github.io/python-index/simple/"
+explicit = true
+
+[tool.uv.sources]
+dataclass-initializer = {index = "ry-yoshida-dev"}
