@@ -80,12 +80,11 @@ convention = "numpy"
 
 [tool.uv]
 exclude-newer = "7 days"
-exclude-newer-package = {dataclass-initializer = false}
+exclude-newer-package = {dataclass-initializer = false,inference-engine = false}
 
 [[tool.uv.index]]
 name = "ry-yoshida-dev"
 url = "https://ry-yoshida-dev.github.io/python-index/simple/"
-explicit = true
 
 [tool.uv.sources]
 dataclass-initializer = {index = "ry-yoshida-dev"}
