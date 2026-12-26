@@ -30,7 +30,7 @@ onnx = ["onnx", "onnxscript", "onnxruntime>=1.32"]
 triton = ["tritonclient[http,grpc]"]
 dev = [
     "inference-engine[onnx,triton]",
-    "dataclass-initializer @ git+https://github.com/ry-yoshida-dev/DataclassInitializer.git",
+    "dataclass-initializer @ git+https://github.com/ry-yoshida-dev/DataclassInitializer.git@v0.2.0",
     "omegaconf>=2.3",
     "pytest>=8.0",
     "mypy",
