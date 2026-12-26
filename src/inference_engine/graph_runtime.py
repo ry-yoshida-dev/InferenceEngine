@@ -14,7 +14,7 @@ class GraphRuntime(ABC):
     Callers prepare the inputs and read the outputs by name only, so the same pre-processing and post-processing serve
     a PyTorch module, an in-process ONNX graph or a model on a Triton server. Subclasses run the graph; the inputs are
     checked here. ``run_tensors`` takes and returns tensors instead, so features passed from one graph to the next
-    stay where a PyTorch module left them.
+    stay on ``tensor_device``, such as the GPU a PyTorch module or an ONNX Runtime CUDA session runs on.
     """
 
     @property
@@ -41,6 +41,18 @@ class GraphRuntime(ABC):
             Output names in graph order.
         """
 
+    @property
+    def tensor_device(self) -> torch.device:
+        """
+        Device ``run_tensors`` returns outputs on; the CPU unless a runtime computes on another device.
+
+        Returns
+        -------
+        torch.device
+            Device of the ``run_tensors`` outputs.
+        """
+        return torch.device("cpu")
+
     def run(self, inputs: Mapping[str, Array]) -> dict[str, Array]:
         """
         Run the graph.
@@ -66,8 +78,16 @@ class GraphRuntime(ABC):
         """
         Run the graph on tensors.
 
-        This runs ``run`` on the inputs copied to the CPU, bfloat16 widened to float32, and returns the outputs as CPU
-        tensors; ``TorchGraphRuntime`` passes tensors to its module and returns them without copies instead.
+        Each runtime keeps the tensors on ``tensor_device`` where it can:
+
+        - ``TorchGraphRuntime`` passes them to its module and returns them as the module did, without copies.
+        - ``OnnxGraphRuntime`` binds them to ONNX Runtime in place and returns the outputs ONNX Runtime allocated, on
+          CUDA for a CUDA or TensorRT session and on the CPU otherwise, without passing through NumPy.
+        - Any other runtime, such as ``TritonGraphRuntime``, runs ``run`` on the inputs copied to the CPU, bfloat16
+          widened to float32, and returns the outputs as CPU tensors.
+
+        Callers needing the outputs elsewhere move them themselves, e.g. with ``.cpu()``; a runtime would make the same
+        copy.
 
         Parameters
         ----------
@@ -77,8 +97,7 @@ class GraphRuntime(ABC):
         Returns
         -------
         dict[str, torch.Tensor]
-            Every output of ``output_names``, in that order: on the CPU, or on the device and in the precision of the
-            module for ``TorchGraphRuntime``.
+            Every output of ``output_names``, in that order, on ``tensor_device``.
 
         Raises
         ------

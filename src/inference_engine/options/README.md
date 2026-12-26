@@ -25,4 +25,5 @@ RuntimeKind.ONNX
 RuntimeKind.TRITON
 TritonProtocol.GRPC.client_module  # "tritonclient.grpc"
 OnnxExecutionProvider.for_device(Device.CUDA, available)  # (CUDA, CPU)
+OnnxExecutionProvider.TENSORRT.is_cuda  # True
 ```

@@ -90,6 +90,18 @@ class TorchGraphRuntime(GraphRuntime):
         """
         return self._runtime
 
+    @property
+    def tensor_device(self) -> torch.device:
+        """
+        Runtime device, which ``run_tensors`` returns outputs on.
+
+        Returns
+        -------
+        torch.device
+            Device of the module.
+        """
+        return self._runtime.device
+
     def run_tensors(self, inputs: Mapping[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         """
         Run the module on tensors without copying them through NumPy.

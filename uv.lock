@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-06T02:25:27.189513Z"
+exclude-newer = "2026-12-19T09:18:25.786982Z"
 exclude-newer-span = "P7D"
 
 [[package]]
@@ -816,7 +816,7 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'" },
     { name = "numpy" },
     { name = "onnx", marker = "extra == 'onnx'" },
-    { name = "onnxruntime", marker = "extra == 'onnx'" },
+    { name = "onnxruntime", marker = "extra == 'onnx'", specifier = ">=1.32" },
     { name = "onnxscript", marker = "extra == 'onnx'" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "ruff", marker = "extra == 'dev'" },

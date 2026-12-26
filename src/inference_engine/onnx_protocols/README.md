@@ -8,5 +8,7 @@ Typed views of the ONNX Runtime objects `OnnxGraphRuntime` uses, since ONNX Runt
 
 | Component | Description |
 | --------- | ----------- |
-| [session.py](./session.py) | `OnnxSession`: inputs, outputs, providers and `run` of an inference session. |
+| [session.py](./session.py) | `OnnxSession`: inputs, outputs, providers and their options, `run`, and runs on an IOBinding. |
 | [node_arg.py](./node_arg.py) | `OnnxNodeArg`: name and element type of a graph input or output. |
+| [io_binding.py](./io_binding.py) | `OnnxIOBinding`: inputs bound to caller memory and outputs allocated by ONNX Runtime on a device. |
+| [value.py](./value.py) | `OnnxValue`: an output of a bound run, exported through DLPack. |

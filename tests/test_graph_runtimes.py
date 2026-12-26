@@ -95,13 +95,14 @@ def test_torch_graph_runs_tensors_in_the_module_precision_without_numpy() -> Non
     assert not outputs["scores"].requires_grad
     np.testing.assert_allclose(outputs["scores"].float().numpy(), expected["scores"].astype(np.float64), atol=0.1)
     float_outputs: dict[str, torch.Tensor] = torch_graph().run_tensors(tensors_of(inputs))
+    assert torch_graph().tensor_device == torch.device("cpu")
     for name, values in expected.items():
         np.testing.assert_array_equal(float_outputs[name].numpy(), values)
     with pytest.raises(ValueError, match=r"missing \['token_ids'\]"):
         torch_graph().run_tensors({"features": torch.zeros(2, 3)})
 
 
-def test_onnx_graph_runs_tensors_through_numpy_on_the_cpu(onnx_path: Path) -> None:
+def test_onnx_graph_runs_tensors_of_the_module_on_the_cpu(onnx_path: Path) -> None:
     inputs: dict[str, Array] = example_inputs(3)
     expected: dict[str, Array] = torch_graph().run(inputs)
     tensors: dict[str, torch.Tensor] = tensors_of(inputs)
@@ -214,6 +215,7 @@ def test_triton_graph_matches_the_module_and_converts_inputs(
     assert graph.input_names == ("features", "token_ids")
     assert graph.output_names == ("projected", "scores")
     assert graph.model_name == "scorer"
+    assert graph.tensor_device == torch.device("cpu")
     inputs: dict[str, Array] = example_inputs(6)
     expected: dict[str, Array] = torch_graph().run(inputs)
     outputs: dict[str, Array] = graph.run(

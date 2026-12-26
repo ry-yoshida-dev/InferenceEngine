@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from ..array_types import Array
+from .io_binding import OnnxIOBinding
 from .node_arg import OnnxNodeArg
 
 
@@ -45,6 +46,17 @@ class OnnxSession(Protocol):
         """
         ...
 
+    def get_provider_options(self) -> dict[str, dict[str, str]]:
+        """
+        Read the options each execution provider of the session was configured with.
+
+        Returns
+        -------
+        dict[str, dict[str, str]]
+            Options by provider name, e.g. ``device_id`` of the CUDA provider.
+        """
+        ...
+
     def run(self, output_names: list[str], input_feed: dict[str, Array]) -> Sequence[object]:
         """
         Run the graph.
@@ -60,5 +72,27 @@ class OnnxSession(Protocol):
         -------
         Sequence[object]
             Outputs in ``output_names`` order.
+        """
+        ...
+
+    def io_binding(self) -> OnnxIOBinding:
+        """
+        Create an empty binding of the session inputs and outputs to memory.
+
+        Returns
+        -------
+        OnnxIOBinding
+            New binding.
+        """
+        ...
+
+    def run_with_iobinding(self, iobinding: OnnxIOBinding) -> None:
+        """
+        Run the graph on the bound inputs, writing the bound outputs.
+
+        Parameters
+        ----------
+        iobinding : OnnxIOBinding
+            Binding created by this session, every input and output bound.
         """
         ...

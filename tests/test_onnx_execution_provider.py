@@ -26,3 +26,10 @@ def test_providers_follow_the_device(
 def test_unavailable_gpu_provider_raises(device: Device) -> None:
     with pytest.raises(RuntimeError, match="was requested"):
         OnnxExecutionProvider.for_device(device, CPU_ONLY)
+
+
+def test_only_tensorrt_and_cuda_compute_in_cuda_memory() -> None:
+    assert {provider for provider in OnnxExecutionProvider if provider.is_cuda} == {
+        OnnxExecutionProvider.TENSORRT,
+        OnnxExecutionProvider.CUDA,
+    }

@@ -28,6 +28,20 @@ class OnnxExecutionProvider(StrEnum):
     COREML = "CoreMLExecutionProvider"
     CPU = "CPUExecutionProvider"
 
+    @property
+    def is_cuda(self) -> bool:
+        """
+        Whether the provider computes in CUDA device memory, where a session on it takes and returns bound tensors.
+
+        Core ML reads and writes host memory, so it counts as the CPU here.
+
+        Returns
+        -------
+        bool
+            True for TensorRT and CUDA.
+        """
+        return self in (OnnxExecutionProvider.TENSORRT, OnnxExecutionProvider.CUDA)
+
     @classmethod
     def for_device(
         cls, device: Device, available: Collection["OnnxExecutionProvider"]

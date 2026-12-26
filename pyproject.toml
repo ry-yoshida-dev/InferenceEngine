@@ -26,7 +26,7 @@ Homepage = "https://github.com/ry-yoshida-dev/InferenceEngine"
 "Bug Tracker" = "https://github.com/ry-yoshida-dev/InferenceEngine/issues"
 
 [project.optional-dependencies]
-onnx = ["onnx", "onnxscript", "onnxruntime"]
+onnx = ["onnx", "onnxscript", "onnxruntime>=1.32"]
 triton = ["tritonclient[http,grpc]"]
 dev = ["inference-engine[onnx,triton]", "pytest>=8.0", "mypy", "basedpyright", "ruff"]
 
