@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from pathlib import Path, PurePath
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..options import RuntimeKind
@@ -26,7 +26,7 @@ class GraphExportSettings:
         ``ONNX`` writes files that ONNX Runtime opens, ``TRITON`` a model repository that a Triton server serves.
     triton_model_name_prefix : str | None
         Prefix of the Triton model names, ``<prefix>_<role>``, which must be unique on one server. None takes the last
-        component of the name or path of the exported weights.
+        component of the name or path of the exported weights, without the suffix of a local file.
     triton_model : TritonModelConfig
         Serving options of the Triton models. Graphs whose first axis is not a batch of requests always get
         ``max_batch_size`` 0.
@@ -68,10 +68,11 @@ class GraphExportSettings:
         """
         if self.runtime is RuntimeKind.ONNX:
             return OnnxFileTarget(directory)
-        prefix: str | None = self.triton_model_name_prefix
         return TritonRepositoryTarget(
             TritonModelRepository(directory / ExportManifest.TRITON_REPOSITORY_DIRECTORY),
-            PurePath(source_weights).name if prefix is None else prefix,
+            self._default_prefix(source_weights)
+            if self.triton_model_name_prefix is None
+            else self.triton_model_name_prefix,
             self.triton_model,
         )
 
@@ -97,3 +98,9 @@ class GraphExportSettings:
 
         directory.mkdir(parents=True, exist_ok=True)
         return GraphExporter(self.target(directory, source_weights), OnnxExporter(self.opset_version))
+
+    @staticmethod
+    def _default_prefix(source_weights: str) -> str:
+        weights: Path = Path(source_weights).expanduser()
+        # Only a file has a suffix to drop: the dot of a repository id such as ``org/model-1.5`` belongs to its name.
+        return weights.stem if weights.is_file() else weights.name
