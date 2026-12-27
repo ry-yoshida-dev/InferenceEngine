@@ -6,7 +6,7 @@ from .infer_input import TritonInferInput
 
 class TritonClientModule(Protocol):
     """
-    ``tritonclient.http`` or ``tritonclient.grpc``, which offer the same classes, as far as ``TritonGraphRuntime``
+    ``tritonclient.http`` or ``tritonclient.grpc``, which offer the same classes, as far as ``TritonModelRuntime``
     uses them.
 
     ``tritonclient`` ships no type information, so its modules are viewed through this protocol. The members keep the

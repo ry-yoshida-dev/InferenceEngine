@@ -24,9 +24,9 @@ class TritonModelRepository:
 
     def add_model(self, model_name: str, config: TritonModelConfig, version: int = 1) -> Path:
         """
-        Write the configuration of a model and return where its ONNX graph goes.
+        Write the configuration of a model and return where its ONNX file goes.
 
-        Export the graph to the returned path, e.g. with ``OnnxExporter``; its external weights are saved next to it,
+        Export the model to the returned path, e.g. with ``OnnxExporter``; its external weights are saved next to it,
         where the server finds them.
 
         Parameters

@@ -11,7 +11,7 @@ from inference_engine import (
     HostDownload,
     HostUpload,
     Precision,
-    TorchGraphRuntime,
+    TorchModelRuntime,
     TorchRuntime,
     WidestFloat,
 )
@@ -140,10 +140,10 @@ def test_runtimes_take_float64_and_read_only_inputs(device: torch.device) -> Non
     runtime: TorchRuntime = TorchRuntime(Device(device.type), Precision.FLOAT32)
     moved: torch.Tensor = runtime.to_model_input(torch.ones(2, dtype=torch.float64))
     assert (moved.dtype, moved.device.type) == (torch.float32, device.type)
-    graph: TorchGraphRuntime = TorchGraphRuntime(torch.nn.Identity(), runtime, ("input",), ("output",))
+    model: TorchModelRuntime = TorchModelRuntime(torch.nn.Identity(), runtime, ("input",), ("output",))
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        assert graph.run({"input": read_only(np.ones(2))})["output"].tolist() == [1.0, 1.0]
+        assert model.run({"input": read_only(np.ones(2))})["output"].tolist() == [1.0, 1.0]
 
 
 def test_host_download_keeps_values_shapes_and_types(device: torch.device) -> None:

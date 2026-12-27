@@ -1,13 +1,13 @@
 from pathlib import Path
 
-from ..options import RuntimeKind
-from .destination import GraphDestination
-from .target import GraphExportTarget
+from ....options import RuntimeKind
+from ..destination import OnnxDestination
+from ..target import OnnxExportTarget
 
 
-class OnnxFileTarget(GraphExportTarget):
+class OnnxFileTarget(OnnxExportTarget):
     """
-    Exports every graph as ``<role>.onnx`` into one directory, with its external weights, for ONNX Runtime.
+    Exports every model as ``<role>.onnx`` into one directory, with its external weights, for ONNX Runtime.
     """
 
     def __init__(self, directory: Path) -> None:
@@ -15,14 +15,14 @@ class OnnxFileTarget(GraphExportTarget):
         Parameters
         ----------
         directory : Path
-            Export directory; created when a graph is prepared.
+            Export directory; created when a model is prepared.
         """
         self._directory: Path = directory
 
     @property
     def runtime(self) -> RuntimeKind:
         """
-        Runtime the exported graphs are loaded with.
+        Runtime the exported models are loaded with.
 
         Returns
         -------
@@ -31,20 +31,20 @@ class OnnxFileTarget(GraphExportTarget):
         """
         return RuntimeKind.ONNX
 
-    def destination(self, role: str, *, is_batched: bool = True) -> GraphDestination:
+    def destination(self, role: str, *, is_batched: bool = True) -> OnnxDestination:
         """
         Prepare ``<role>.onnx`` in the export directory.
 
         Parameters
         ----------
         role : str
-            Role of the graph in the model.
+            Role of the model in the checkpoint.
         is_batched : bool
             Ignored: requests are never joined in this process.
 
         Returns
         -------
-        GraphDestination
+        OnnxDestination
             The file name, recorded relative to the export directory, and its path.
 
         Raises
@@ -55,4 +55,4 @@ class OnnxFileTarget(GraphExportTarget):
         self._check_role(role)
         self._directory.mkdir(parents=True, exist_ok=True)
         name: str = f"{role}.onnx"
-        return GraphDestination(name=name, path=self._directory / name)
+        return OnnxDestination(name=name, path=self._directory / name)

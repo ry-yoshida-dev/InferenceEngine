@@ -8,7 +8,7 @@ from .value import OnnxValue
 
 class OnnxIOBinding(Protocol):
     """
-    ONNX Runtime IOBinding, which runs a session on memory the caller places, as far as ``OnnxGraphRuntime`` uses it.
+    ONNX Runtime IOBinding, which runs a session on memory the caller places, as far as ``OnnxModelRuntime`` uses it.
 
     ONNX Runtime ships no type information, so its binding is viewed through this protocol.
     """
@@ -23,7 +23,7 @@ class OnnxIOBinding(Protocol):
         buffer_ptr: int,
     ) -> None:
         """
-        Bind a graph input to memory the caller owns and keeps alive until the run ends.
+        Bind a model input to memory the caller owns and keeps alive until the run ends.
 
         Parameters
         ----------
@@ -44,7 +44,7 @@ class OnnxIOBinding(Protocol):
 
     def bind_output(self, name: str, device_type: str, device_id: int) -> None:
         """
-        Bind a graph output to memory ONNX Runtime allocates on a device for each run, whatever its shape.
+        Bind a model output to memory ONNX Runtime allocates on a device for each run, whatever its shape.
 
         Parameters
         ----------

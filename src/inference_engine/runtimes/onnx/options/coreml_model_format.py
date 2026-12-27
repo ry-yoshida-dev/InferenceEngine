@@ -3,7 +3,7 @@ from enum import StrEnum
 
 class CoreMLModelFormat(StrEnum):
     """
-    Core ML model format the ONNX Runtime Core ML provider converts the graph into (``ModelFormat``).
+    Core ML model format the ONNX Runtime Core ML provider converts the model into (``ModelFormat``).
 
     Attributes
     ----------

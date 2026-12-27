@@ -5,7 +5,7 @@ from ....array_types import Array
 
 class TritonInferInput(Protocol):
     """
-    Input tensor of an inference request, as far as ``TritonGraphRuntime`` fills it.
+    Input tensor of an inference request, as far as ``TritonModelRuntime`` fills it.
 
     ``tritonclient`` ships no type information, so its objects are viewed through this protocol.
     """

@@ -24,7 +24,7 @@ def parse(text: str) -> dict[str, object]:
     return values
 
 
-def test_add_model_lays_out_the_config_and_the_graph_with_its_weights(tmp_path: Path) -> None:
+def test_add_model_lays_out_the_config_and_the_model_with_its_weights(tmp_path: Path) -> None:
     repository: TritonModelRepository = TritonModelRepository(tmp_path / "models")
     path: Path = repository.add_model("projection", TritonModelConfig(), version=2)
     assert path == tmp_path / "models" / "projection" / "2" / "model.onnx"

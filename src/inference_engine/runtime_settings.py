@@ -7,7 +7,7 @@ from .runtimes.onnx.options import OnnxRuntimeOptions
 from .runtimes.triton.protocol import TritonProtocol
 
 if TYPE_CHECKING:
-    from .runtimes.graph_runtime import GraphRuntime
+    from .runtimes.model_runtime import ModelRuntime
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -24,12 +24,12 @@ class RuntimeSettings:
     device : Device
         Device to run on.
     precision : Precision
-        Precision of the model weights and inputs; ``float16`` is GPU only. Exported graphs take and return
+        Precision of the model weights and inputs; ``float16`` is GPU only. Exported models take and return
         ``float32``, so ``ONNX`` and ``TRITON`` need ``float32``: TensorRT computes in reduced precision inside its
         engine with ``onnx_runtime.tensorrt``, and a Triton model with ``TritonModelConfig.tensorrt_precision``.
     runtime : RuntimeKind
-        Framework running the model: ``PYTORCH`` loads the checkpoint, ``ONNX`` the exported graphs in ONNX Runtime,
-        ``TRITON`` calls the exported graphs served by a Triton Inference Server.
+        Framework running the model: ``PYTORCH`` loads the checkpoint, ``ONNX`` the exported models in ONNX Runtime,
+        ``TRITON`` calls the exported models served by a Triton Inference Server.
     onnx_runtime : OnnxRuntimeOptions
         Accelerator of ONNX Runtime for ``runtime`` ``ONNX``, which must suit ``device`` (``AUTO`` follows it), and
         the options of its providers, e.g. the FP16 and engine cache of TensorRT.
@@ -56,7 +56,7 @@ class RuntimeSettings:
     def __post_init__(self) -> None:
         if self.runtime is not RuntimeKind.PYTORCH and self.precision is not Precision.FLOAT32:
             raise ValueError(
-                f"exported graphs take and return float32, so runtime {self.runtime} needs precision float32. got "
+                f"exported models take and return float32, so runtime {self.runtime} needs precision float32. got "
                 + f"{self.precision}; for reduced precision inside a TensorRT engine, set "
                 + "onnx_runtime.tensorrt.is_fp16_enabled or is_bf16_enabled, or TritonModelConfig.tensorrt_precision "
                 + "for Triton."
@@ -68,7 +68,7 @@ class RuntimeSettings:
 
     def check_exportable(self) -> None:
         """
-        Refuse settings that name an export, whose graphs cannot be exported again.
+        Refuse settings that name an export, whose models cannot be exported again.
 
         Raises
         ------
@@ -78,39 +78,57 @@ class RuntimeSettings:
         if self.runtime is not RuntimeKind.PYTORCH:
             raise ValueError(f"export from a checkpoint, with runtime {RuntimeKind.PYTORCH}. got {self.runtime}")
 
-    def open_graph(self, directory: Path, name: str) -> "GraphRuntime":
+    def open_model(self, directory: Path, name: str) -> "ModelRuntime":
         """
-        Open one exported graph with ``runtime``, by the name its export target recorded.
+        Open one exported model with ``runtime``, by the name its export target recorded.
 
         Parameters
         ----------
         directory : Path
             Export directory.
         name : str
-            Recorded name of the graph: with ``ONNX`` the file ``directory / name`` runs in-process on ``device``,
+            Recorded name of the model: with ``ONNX`` the file ``directory / name`` runs in-process on ``device``,
             with ``TRITON`` the model ``name`` of the server is called, which places its models itself.
 
         Returns
         -------
-        GraphRuntime
-            Runtime of the graph.
+        ModelRuntime
+            Runtime of the model.
 
         Raises
         ------
         ValueError
-            If ``runtime`` is ``PYTORCH``, which runs no exported graph.
+            If ``runtime`` is ``PYTORCH``, which runs no exported model.
         RuntimeError
             If ONNX Runtime lacks a provider of the accelerator.
         """
         match self.runtime:
             case RuntimeKind.PYTORCH:
-                raise ValueError("exported graphs run in ONNX Runtime or Triton, not PyTorch.")
+                raise ValueError("exported models run in ONNX Runtime or Triton, not PyTorch.")
             case RuntimeKind.ONNX:
-                # Imported here because the graph runtimes need torch, which settings do not.
-                from .runtimes.onnx.graph_runtime import OnnxGraphRuntime
+                # Imported here because the model runtimes need torch, which settings do not.
+                from .runtimes.onnx.model_runtime import OnnxModelRuntime
 
-                return OnnxGraphRuntime(directory / name, self.device, self.onnx_runtime)
+                return OnnxModelRuntime(directory / name, self.device, self.onnx_runtime)
             case RuntimeKind.TRITON:
-                from .runtimes.triton.graph_runtime import TritonGraphRuntime
+                from .runtimes.triton.model_runtime import TritonModelRuntime
 
-                return TritonGraphRuntime(self.triton_url, name, self.triton_protocol)
+                return TritonModelRuntime(self.triton_url, name, self.triton_protocol)
+
+    def open_graph(self, directory: Path, name: str) -> "ModelRuntime":
+        """
+        Open one exported model: the former name of ``open_model``, kept until every task package has moved.
+
+        Parameters
+        ----------
+        directory : Path
+            Export directory.
+        name : str
+            Recorded name of the model.
+
+        Returns
+        -------
+        ModelRuntime
+            Runtime of the model.
+        """
+        return self.open_model(directory, name)

@@ -3,10 +3,10 @@ from enum import StrEnum
 
 class OnnxExecutionProvider(StrEnum):
     """
-    Hardware backend ONNX Runtime executes a graph on, valued by the ONNX Runtime provider name.
+    Hardware backend ONNX Runtime executes a model on, valued by the ONNX Runtime provider name.
 
     Configurations choose an ``OnnxAccelerator``, from which the providers of a session are derived in priority
-    order; this enum names the providers of that chain, e.g. in ``OnnxGraphRuntime.providers``.
+    order; this enum names the providers of that chain, e.g. in ``OnnxModelRuntime.providers``.
 
     Attributes
     ----------

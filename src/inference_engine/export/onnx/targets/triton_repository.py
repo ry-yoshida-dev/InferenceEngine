@@ -1,15 +1,15 @@
 import dataclasses
 
-from ..options import RuntimeKind
-from ..runtimes.triton.model_config import TritonModelConfig
-from ..runtimes.triton.model_repository import TritonModelRepository
-from .destination import GraphDestination
-from .target import GraphExportTarget
+from ....options import RuntimeKind
+from ....runtimes.triton.model_config import TritonModelConfig
+from ....runtimes.triton.model_repository import TritonModelRepository
+from ..destination import OnnxDestination
+from ..target import OnnxExportTarget
 
 
-class TritonRepositoryTarget(GraphExportTarget):
+class TritonRepositoryTarget(OnnxExportTarget):
     """
-    Exports every graph as the model ``<prefix>_<role>`` of a Triton model repository.
+    Exports every model as ``<prefix>_<role>`` of a Triton model repository.
     """
 
     def __init__(self, repository: TritonModelRepository, model_name_prefix: str, config: TritonModelConfig) -> None:
@@ -21,7 +21,7 @@ class TritonRepositoryTarget(GraphExportTarget):
         model_name_prefix : str
             Prefix of every model name; give each export served by one server its own prefix.
         config : TritonModelConfig
-            Serving options of every model; ``max_batch_size`` applies to the batched graphs only.
+            Serving options of every model; ``max_batch_size`` applies to the batched models only.
 
         Raises
         ------
@@ -37,7 +37,7 @@ class TritonRepositoryTarget(GraphExportTarget):
     @property
     def runtime(self) -> RuntimeKind:
         """
-        Runtime the exported graphs are loaded with.
+        Runtime the exported models are loaded with.
 
         Returns
         -------
@@ -46,21 +46,21 @@ class TritonRepositoryTarget(GraphExportTarget):
         """
         return RuntimeKind.TRITON
 
-    def destination(self, role: str, *, is_batched: bool = True) -> GraphDestination:
+    def destination(self, role: str, *, is_batched: bool = True) -> OnnxDestination:
         """
         Add the model ``<prefix>_<role>`` to the repository.
 
         Parameters
         ----------
         role : str
-            Role of the graph in the model.
+            Role of the model in the checkpoint.
         is_batched : bool
-            Whether the first axis of every input and output is a batch of requests. False serves the graph with
+            Whether the first axis of every input and output is a batch of requests. False serves the model with
             ``max_batch_size`` 0, whatever ``config`` says.
 
         Returns
         -------
-        GraphDestination
+        OnnxDestination
             The Triton model name and the ``model.onnx`` path of its first version.
 
         Raises
@@ -71,4 +71,4 @@ class TritonRepositoryTarget(GraphExportTarget):
         self._check_role(role)
         name: str = f"{self._model_name_prefix}_{role}"
         config: TritonModelConfig = self._config if is_batched else dataclasses.replace(self._config, max_batch_size=0)
-        return GraphDestination(name=name, path=self._repository.add_model(name, config))
+        return OnnxDestination(name=name, path=self._repository.add_model(name, config))

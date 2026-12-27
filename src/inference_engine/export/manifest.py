@@ -1,6 +1,5 @@
 import dataclasses
 import json
-from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
@@ -12,23 +11,23 @@ from .manifest_file import ExportManifestFile
 
 
 @dataclass(frozen=True, kw_only=True)
-class ExportManifest(ABC):
+class ExportManifest:
     """
-    What an export directory records next to its graphs, the base of the manifest of every task package.
+    What an export directory records next to its models, the base of the manifest of every task package.
 
     A subclass is a frozen dataclass that names its file and declares its fields; reading, writing and the checks of
-    the recorded graphs are inherited. Fields are JSON values, enums of them, or dataclasses of them, and a field with
+    the recorded models are inherited. Fields are JSON values, enums of them, or dataclasses of them, and a field with
     a default may be missing from the file.
 
     Attributes
     ----------
     runtime : RuntimeKind
-        ``ONNX`` when the graphs are files of the directory, ``TRITON`` when they are served by Triton.
+        ``ONNX`` when the models are files of the directory, ``TRITON`` when they are served by Triton.
 
     Raises
     ------
     ValueError
-        If ``runtime`` is ``PYTORCH`` or a graph name is blank.
+        If ``runtime`` is ``PYTORCH`` or a model name is blank.
     """
 
     MANIFEST_FILE: ClassVar[str]
@@ -44,22 +43,65 @@ class ExportManifest(ABC):
 
     def __post_init__(self) -> None:
         if self.runtime is RuntimeKind.PYTORCH:
-            raise ValueError(f"an export holds graphs for ONNX Runtime or Triton. got {self.runtime}")
+            raise ValueError(f"an export holds models for ONNX Runtime or Triton. got {self.runtime}")
         # Names read from a mapping are checked to be strings only after this, by DataclassInitializer.
-        blank: list[str] = [role for role, name in self.recorded_graphs().items() if not str(name).strip()]
+        blank: list[str] = [role for role, name in self.recorded_models().items() if not str(name).strip()]
         if blank:
-            raise ValueError(f"graph names must not be blank: {blank}")
+            raise ValueError(f"model names must not be blank: {blank}")
 
-    @abstractmethod
-    def recorded_graphs(self) -> Mapping[str, str]:
+    def recorded_models(self) -> Mapping[str, str]:
         """
-        Name of every graph of the export, as its export target recorded it.
+        Name of every model of the export, as its export target recorded it.
 
         Returns
         -------
         Mapping[str, str]
-            File names or Triton model names, by the role of the graph.
+            File names or Triton model names, by the role of the model.
+
+        Raises
+        ------
+        NotImplementedError
+            If the subclass does not override this method.
         """
+        return self.recorded_graphs()
+
+    def recorded_graphs(self) -> Mapping[str, str]:
+        """
+        Name of every model of the export: the former name of ``recorded_models``, which new subclasses override.
+
+        Returns
+        -------
+        Mapping[str, str]
+            File names or Triton model names, by the role of the model.
+
+        Raises
+        ------
+        NotImplementedError
+            If the subclass overrides neither method.
+        """
+        raise NotImplementedError(f"{type(self).__name__} must override recorded_models.")
+
+    def check_runtime(self, runtime: RuntimeKind, directory: Path) -> None:
+        """
+        Refuse to load the export with another runtime than it was made for.
+
+        Parameters
+        ----------
+        runtime : RuntimeKind
+            Runtime the settings ask for.
+        directory : Path
+            Export directory, named by the error.
+
+        Raises
+        ------
+        ValueError
+            If the export was made for another runtime.
+        """
+        if self.runtime is not runtime:
+            raise ValueError(
+                f"{directory} was exported for runtime {self.runtime}, not {runtime}; "
+                + "export the checkpoint again for this runtime."
+            )
 
     @classmethod
     def read(cls, directory: Path) -> Self:

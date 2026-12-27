@@ -2,7 +2,7 @@
 
 ## Overview
 
-How ONNX Runtime runs exported graphs: `OnnxRuntimeOptions` holds the `OnnxAccelerator`, from which the provider chain of a session is derived for a `Device`, and the options of each provider in that chain, written in the exact option names and value spellings of ONNX Runtime 1.32. Every field is a type `DataclassInitializer` builds, so a Hydra YAML section configures it.
+How ONNX Runtime runs exported models: `OnnxRuntimeOptions` holds the `OnnxAccelerator`, from which the provider chain of a session is derived for a `Device`, and the options of each provider in that chain, written in the exact option names and value spellings of ONNX Runtime 1.32. Every field is a type `DataclassInitializer` builds, so a Hydra YAML section configures it.
 
 ## Components
 
@@ -52,7 +52,7 @@ OnnxAccelerator.CUDA.check_device(Device.CPU)  # ValueError
 OnnxExecutionProvider.TENSORRT.is_cuda  # True
 
 options = DataclassInitializer.build(OnnxRuntimeOptions, config.onnx_runtime)
-options.session_providers(Device.CUDA, OnnxGraphRuntime.available_providers(), device_id=0)
+options.session_providers(Device.CUDA, OnnxModelRuntime.available_providers(), device_id=0)
 # [("TensorrtExecutionProvider", {"device_id": "0", "trt_fp16_enable": "True", ...}),
 #  ("CUDAExecutionProvider", {...}), ("CPUExecutionProvider", {})]
 ```

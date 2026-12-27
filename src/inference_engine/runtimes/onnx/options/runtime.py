@@ -12,7 +12,7 @@ from .tensorrt import TensorRTOptions
 @dataclass(frozen=True, kw_only=True)
 class OnnxRuntimeOptions:
     """
-    How ONNX Runtime runs exported graphs: the accelerator and the options of each provider it derives.
+    How ONNX Runtime runs exported models: the accelerator and the options of each provider it derives.
 
     The providers of a session follow from ``accelerator`` and the ``Device`` of the settings (e.g. TensorRT, CUDA,
     then CPU); each provider in that chain takes its options from the field of its name, and the options of providers
@@ -22,7 +22,7 @@ class OnnxRuntimeOptions:
     Attributes
     ----------
     accelerator : OnnxAccelerator
-        Hardware backend the graphs run on; ``AUTO`` follows the device.
+        Hardware backend the models run on; ``AUTO`` follows the device.
     tensorrt : TensorRTOptions
         Options of the TensorRT provider.
     cuda : CudaOptions

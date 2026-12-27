@@ -10,7 +10,7 @@ from typing import ClassVar, cast, get_args, get_origin, get_type_hints
 @dataclass(frozen=True)
 class ExportManifestFile:
     """
-    The JSON object an export directory records next to its graphs, from which a manifest dataclass is built.
+    The JSON object an export directory records next to its models, from which a manifest dataclass is built.
 
     ``ExportManifest.read`` builds the manifest of a task package from the whole object. A package recording a nested
     object whose dataclass depends on another field, such as the model configuration of one of several backends, builds

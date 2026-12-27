@@ -5,7 +5,7 @@ class CudnnConvolutionAlgorithmSearch(StrEnum):
     """
     How the ONNX Runtime CUDA provider picks the cuDNN algorithm of each convolution (``cudnn_conv_algo_search``).
 
-    The search runs once for every new input shape, so graphs taking images of varying sizes search often.
+    The search runs once for every new input shape, so models taking images of varying sizes search often.
 
     Attributes
     ----------

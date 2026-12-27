@@ -1,5 +1,5 @@
 """
-Triton Inference Server: options and the model repository. ``graph_runtime`` needs ``torch`` and is imported by
+Triton Inference Server: options and the model repository. ``model_runtime`` needs ``torch`` and is imported by
 its own name.
 """
 

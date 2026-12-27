@@ -1,7 +1,7 @@
 from .device_placement import TorchRuntime
-from .graph_runtime import TorchGraphRuntime
+from .model_runtime import TorchModelRuntime
 
 __all__ = [
-    "TorchGraphRuntime",
+    "TorchModelRuntime",
     "TorchRuntime",
 ]
