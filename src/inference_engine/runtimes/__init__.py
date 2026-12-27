@@ -1,5 +1,3 @@
-from .pytorch import TorchRuntime
-
-__all__ = [
-    "TorchRuntime",
-]
+"""
+One package per framework that runs a model, named as the values of ``RuntimeKind``.
+"""

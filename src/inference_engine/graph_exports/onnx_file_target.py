@@ -1,8 +1,8 @@
 from pathlib import Path
 
 from ..options import RuntimeKind
-from .graph_destination import GraphDestination
-from .graph_export_target import GraphExportTarget
+from .destination import GraphDestination
+from .target import GraphExportTarget
 
 
 class OnnxFileTarget(GraphExportTarget):
@@ -31,7 +31,7 @@ class OnnxFileTarget(GraphExportTarget):
         """
         return RuntimeKind.ONNX
 
-    def destination(self, role: str) -> GraphDestination:
+    def destination(self, role: str, *, is_batched: bool = True) -> GraphDestination:
         """
         Prepare ``<role>.onnx`` in the export directory.
 
@@ -39,6 +39,8 @@ class OnnxFileTarget(GraphExportTarget):
         ----------
         role : str
             Role of the graph in the model.
+        is_batched : bool
+            Ignored: requests are never joined in this process.
 
         Returns
         -------

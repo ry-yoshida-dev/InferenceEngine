@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "inference-engine"
-version = "0.1.0"
+version = "0.2.0"
 authors = [
   { name = "Ryuto Yoshida" },
 ]
@@ -19,6 +19,8 @@ classifiers = [
 dependencies = [
     "numpy",
     "torch",
+    "array-utility>=0.1.0",
+    "dataclass-initializer>=0.2.0",
 ]
 
 [project.urls]
@@ -30,7 +32,6 @@ onnx = ["onnx", "onnxscript", "onnxruntime>=1.32"]
 triton = ["tritonclient[http,grpc]"]
 dev = [
     "inference-engine[onnx,triton]",
-    "dataclass-initializer>=0.2.0",
     "omegaconf>=2.3",
     "pytest>=8.0",
     "mypy",
@@ -80,11 +81,13 @@ convention = "numpy"
 
 [tool.uv]
 exclude-newer = "7 days"
-exclude-newer-package = {dataclass-initializer = false,inference-engine = false}
+exclude-newer-package = {array-type = false, array-utility = false, dataclass-initializer = false, inference-engine = false}
 
 [[tool.uv.index]]
 name = "ry-yoshida-dev"
 url = "https://ry-yoshida-dev.github.io/python-index/simple/"
 
 [tool.uv.sources]
+array-type = {index = "ry-yoshida-dev"}
+array-utility = {index = "ry-yoshida-dev"}
 dataclass-initializer = {index = "ry-yoshida-dev"}
