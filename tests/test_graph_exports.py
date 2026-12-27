@@ -1,16 +1,18 @@
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import pytest
 import torch
+from dataclass_initializer import DataclassInitializer
+from omegaconf import DictConfig, OmegaConf
 
 from inference_engine import (
     Device,
-    ExportedGraphOptions,
-    ExportManifestFile,
     GraphDestination,
+    GraphExporter,
+    GraphExportSettings,
+    GraphExportTarget,
     GraphRuntime,
     OnnxAccelerator,
     OnnxExecutionProvider,
@@ -26,7 +28,7 @@ from inference_engine import (
     TritonProtocol,
     TritonRepositoryTarget,
 )
-from inference_engine.graph_exports import exported_graph_options
+from inference_engine.runtimes.triton import graph_runtime
 
 
 def export_linear(path: Path) -> None:
@@ -36,17 +38,15 @@ def export_linear(path: Path) -> None:
     )
 
 
-def test_onnx_file_target_writes_role_files_that_the_options_open(tmp_path: Path) -> None:
+def test_onnx_file_target_writes_role_files_that_settings_open(tmp_path: Path) -> None:
     target: OnnxFileTarget = OnnxFileTarget(tmp_path / "export")
     destination: GraphDestination = target.destination("encoder")
     assert target.runtime is RuntimeKind.ONNX
     assert destination == GraphDestination(name="encoder.onnx", path=tmp_path / "export" / "encoder.onnx")
     export_linear(destination.path)
-    for options in (
-        ExportedGraphOptions(),
-        ExportedGraphOptions(onnx_runtime=OnnxRuntimeOptions(accelerator=OnnxAccelerator.CPU)),
-    ):
-        graph: GraphRuntime = options.open(target.runtime, Device.CPU, tmp_path / "export", destination.name)
+    for options in (OnnxRuntimeOptions(), OnnxRuntimeOptions(accelerator=OnnxAccelerator.CPU)):
+        settings: RuntimeSettings = RuntimeSettings(device=Device.CPU, runtime=target.runtime, onnx_runtime=options)
+        graph: GraphRuntime = settings.open_graph(tmp_path / "export", destination.name)
         assert isinstance(graph, OnnxGraphRuntime)
         assert graph.providers == (OnnxExecutionProvider.CPU,)
         assert graph.run({"input": np.ones((4, 3))})["output"].shape == (4, 2)
@@ -74,29 +74,19 @@ def test_roles_must_be_names(tmp_path: Path, role: str) -> None:
         TritonRepositoryTarget(TritonModelRepository(tmp_path), "model", TritonModelConfig()).destination(role)
 
 
-def test_options_open_triton_models_by_name(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_settings_open_triton_models_by_name(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     opened: list[tuple[str, str, TritonProtocol]] = []
 
     class RecordingTritonGraphRuntime:
         def __init__(self, url: str, model_name: str, protocol: TritonProtocol) -> None:
             opened.append((url, model_name, protocol))
 
-    monkeypatch.setattr(exported_graph_options, "TritonGraphRuntime", RecordingTritonGraphRuntime)
-    options: ExportedGraphOptions = ExportedGraphOptions(triton_url="server:8001", triton_protocol=TritonProtocol.GRPC)
-    options.open(RuntimeKind.TRITON, Device.CPU, tmp_path, "detector_text_encoder")
+    monkeypatch.setattr(graph_runtime, "TritonGraphRuntime", RecordingTritonGraphRuntime)
+    settings: RuntimeSettings = RuntimeSettings(
+        runtime=RuntimeKind.TRITON, triton_url="server:8001", triton_protocol=TritonProtocol.GRPC
+    )
+    settings.open_graph(tmp_path, "detector_text_encoder")
     assert opened == [("server:8001", "detector_text_encoder", TritonProtocol.GRPC)]
-
-
-def test_options_validate_and_refuse_pytorch(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="triton_url"):
-        ExportedGraphOptions(triton_url="")
-    with pytest.raises(ValueError, match="not PyTorch"):
-        ExportedGraphOptions().open(RuntimeKind.PYTORCH, Device.CPU, tmp_path, "encoder.onnx")
-    export_linear(tmp_path / "encoder.onnx")
-    with pytest.raises(ValueError, match="cannot run on device cpu"):
-        ExportedGraphOptions(onnx_runtime=OnnxRuntimeOptions(accelerator=OnnxAccelerator.CUDA)).open(
-            RuntimeKind.ONNX, Device.CPU, tmp_path, "encoder.onnx"
-        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -110,7 +100,6 @@ def test_runtime_settings_validate_and_open_graphs_with_their_runtime(tmp_path: 
     graph: GraphRuntime = settings.open_graph(tmp_path, "encoder.onnx")
     assert isinstance(graph, OnnxGraphRuntime)
     assert graph.providers == (OnnxExecutionProvider.CPU,)
-    assert settings.graph_options == ExportedGraphOptions()
     for runtime in (RuntimeKind.ONNX, RuntimeKind.TRITON):
         with pytest.raises(ValueError, match=r"tensorrt\.is_fp16_enabled"):
             ExampleSettings(weights_path="model", runtime=runtime, precision=Precision.FLOAT16)
@@ -139,59 +128,47 @@ def test_runtime_settings_refuse_an_accelerator_of_another_device(device: Device
         settings: ExampleSettings = ExampleSettings(
             weights_path="model", device=device, runtime=runtime, onnx_runtime=options
         )
-        assert settings.graph_options.onnx_runtime == options
+        assert settings.onnx_runtime == options
 
 
-@dataclass(frozen=True)
-class ExampleManifest:
-    runtime: RuntimeKind
-    precision: Precision
-    encoder: str
-    token_limit: int
-    scale: float
+@pytest.mark.parametrize("runtime", [RuntimeKind.ONNX, RuntimeKind.TRITON])
+def test_an_exporter_names_the_graphs_of_its_runtime(tmp_path: Path, runtime: RuntimeKind) -> None:
+    export: GraphExporter = GraphExportSettings(runtime=runtime).exporter(tmp_path / "export", "publisher/linear")
+    name: str = export.export("encoder", torch.nn.Linear(3, 2), {"input": torch.randn(2, 3)}, ("output",))
+    assert export.runtime is runtime
+    if runtime is RuntimeKind.TRITON:
+        assert name == "linear_encoder"
+        assert (tmp_path / "export" / "model_repository" / name / "1" / "model.onnx").is_file()
+        return
+    graph: GraphRuntime = RuntimeSettings(device=Device.CPU, runtime=runtime).open_graph(tmp_path / "export", name)
+    assert graph.run({"input": np.ones((5, 3), dtype=np.float32)})["output"].shape == (5, 2)
 
 
-def test_manifest_file_round_trips_a_dataclass_with_enums_and_numbers(tmp_path: Path) -> None:
-    manifest: ExampleManifest = ExampleManifest(RuntimeKind.TRITON, Precision.FLOAT16, "clip_encoder", 77, 2.0)
-    ExportManifestFile.write(tmp_path, "example.json", manifest)
-    assert json.loads((tmp_path / "example.json").read_text(encoding="utf-8"))["runtime"] == "triton"
-    document: ExportManifestFile = ExportManifestFile.read(tmp_path, "example.json", "example")
-    assert document.path == tmp_path / "example.json"
-    assert document.enum("runtime", RuntimeKind) is RuntimeKind.TRITON
-    assert document.enum("precision", Precision) is Precision.FLOAT16
-    assert document.string("encoder") == "clip_encoder"
-    assert document.integer("token_limit") == 77
-    assert document.number("scale") == 2.0
-    assert document.number("token_limit") == 77.0
-    assert document.has("encoder")
-    assert not document.has("decoder")
-
-
-def test_manifest_file_rejects_missing_files_keys_and_wrong_types(tmp_path: Path) -> None:
-    with pytest.raises(FileNotFoundError, match=r"no detector export in .*: example\.json is missing"):
-        ExportManifestFile.read(tmp_path, "example.json", "detector")
-    (tmp_path / "example.json").write_text("[1]", encoding="utf-8")
-    with pytest.raises(TypeError, match="JSON object"):
-        ExportManifestFile.read(tmp_path, "example.json", "detector")
-    (tmp_path / "example.json").write_text(
-        json.dumps({"flag": True, "name": 3, "runtime": "tensorflow"}), encoding="utf-8"
+def test_triton_joins_requests_of_batched_graphs_only(tmp_path: Path) -> None:
+    settings: GraphExportSettings = GraphExportSettings(
+        runtime=RuntimeKind.TRITON,
+        triton_model_name_prefix="tracker",
+        triton_model=TritonModelConfig(max_batch_size=8),
     )
-    document: ExportManifestFile = ExportManifestFile.read(tmp_path, "example.json", "detector")
-    with pytest.raises(KeyError, match="lacks 'missing'"):
-        document.string("missing")
-    with pytest.raises(TypeError, match=r"name .* must be str"):
-        document.string("name")
-    with pytest.raises(TypeError, match=r"flag .* must be int"):
-        document.integer("flag")
-    with pytest.raises(TypeError, match=r"flag .* must be float"):
-        document.number("flag")
-    with pytest.raises(ValueError, match="tensorflow"):
-        document.enum("runtime", RuntimeKind)
+    target: GraphExportTarget = settings.target(tmp_path, "weights")
+    encoder: GraphDestination = target.destination("encoder")
+    memory: GraphDestination = target.destination("memory", is_batched=False)
+    assert (encoder.name, memory.name) == ("tracker_encoder", "tracker_memory")
+    assert "max_batch_size: 8" in (encoder.path.parents[1] / "config.pbtxt").read_text(encoding="utf-8")
+    assert "max_batch_size: 0" in (memory.path.parents[1] / "config.pbtxt").read_text(encoding="utf-8")
 
 
-def test_manifest_file_checks_the_recorded_graphs() -> None:
-    ExportManifestFile.require_graphs(RuntimeKind.ONNX, {"encoder": "encoder.onnx"})
+def test_only_checkpoints_are_exported_and_only_for_exported_runtimes() -> None:
+    RuntimeSettings().check_exportable()
+    with pytest.raises(ValueError, match="from a checkpoint"):
+        RuntimeSettings(runtime=RuntimeKind.TRITON).check_exportable()
     with pytest.raises(ValueError, match="ONNX Runtime or Triton"):
-        ExportManifestFile.require_graphs(RuntimeKind.PYTORCH, {"encoder": "encoder.onnx"})
-    with pytest.raises(ValueError, match=r"blank: \['decoder'\]"):
-        ExportManifestFile.require_graphs(RuntimeKind.TRITON, {"encoder": "clip_encoder", "decoder": " "})
+        GraphExportSettings(runtime=RuntimeKind.PYTORCH)
+    with pytest.raises(ValueError, match="triton_model_name_prefix"):
+        GraphExportSettings(triton_model_name_prefix=" ")
+
+
+def test_export_settings_build_from_a_configuration() -> None:
+    section: DictConfig = OmegaConf.create({"runtime": "triton", "triton_model": {"max_batch_size": 4}})
+    settings: GraphExportSettings = DataclassInitializer.build(GraphExportSettings, section)
+    assert settings.triton_model == TritonModelConfig(max_batch_size=4)

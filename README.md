@@ -13,7 +13,11 @@ A `GraphRuntime` runs one model graph that takes and returns named arrays, so th
 | `OnnxGraphRuntime` | ONNX Runtime | CPU, CUDA, TensorRT, Core ML | fixed by the exported graph |
 | `TritonGraphRuntime` | Triton Inference Server, over HTTP or gRPC | those of the server (GPU, CPU, TensorRT) | fixed by the served graph, or by its TensorRT engine |
 
+Pipelines around a model share [tensors/](src/inference_engine/tensors/README.md): uploads that do not wait for the device (`HostUpload`, `DeviceConstant`) and the grouping of packed rows, such as the detections of each image (`TensorRowGroups`, the counterpart of `RowGroups` in [ArrayUtility](https://github.com/ry-yoshida-dev/ArrayUtility)).
+
 ## Installation
+
+Own dependencies such as `array-utility` come from the ry-yoshida-dev package index; add `--extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/` to every command:
 
 ```bash
 pip install .
@@ -37,9 +41,9 @@ torch_graph.run(inputs)["embeddings"]  # same values as
 onnx_graph.run(inputs)["embeddings"]
 ```
 
-Task packages export a model as a few graphs through a `GraphExportTarget` (`OnnxFileTarget` or `TritonRepositoryTarget`), record each graph's name in a manifest (`ExportManifestFile`), and reopen them with `ExportedGraphOptions.open`, so switching between ONNX Runtime and Triton needs no task code. Task settings inherit `RuntimeSettings` (device, precision, runtime, ONNX Runtime options, Triton server), which validates those fields alike for every task and opens a graph of an export with `open_graph`.
+Task packages export a model as a few graphs with the `GraphExporter` of `GraphExportSettings`, which writes ONNX files or a Triton model repository, record each graph's name in a manifest inheriting `ExportManifest`, and reopen them with `RuntimeSettings.open_graph`, so switching between ONNX Runtime and Triton needs no task code. Task settings inherit `RuntimeSettings` (device, precision, runtime, ONNX Runtime options, Triton server), which validates those fields alike for every task.
 
-ONNX Runtime is configured by intent in `onnx_runtime` (`OnnxRuntimeOptions`): an `accelerator` (`auto` follows the device), from which the provider chain is derived, and the options of each provider, e.g. FP16 kernels and the engine cache of TensorRT. Every field builds from a Hydra YAML section with `DataclassInitializer` (see [onnx_runtime/](src/inference_engine/onnx_runtime/README.md)):
+ONNX Runtime is configured by intent in `onnx_runtime` (`OnnxRuntimeOptions`): an `accelerator` (`auto` follows the device), from which the provider chain is derived, and the options of each provider, e.g. FP16 kernels and the engine cache of TensorRT. Every field builds from a Hydra YAML section with `DataclassInitializer` (see [onnx_runtime/](src/inference_engine/runtimes/onnx/options/README.md)):
 
 ```yaml
 device: cuda

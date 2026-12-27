@@ -1,7 +1,10 @@
+import dataclasses
+
 from ..options import RuntimeKind
-from ..triton_repository import TritonModelConfig, TritonModelRepository
-from .graph_destination import GraphDestination
-from .graph_export_target import GraphExportTarget
+from ..runtimes.triton.model_config import TritonModelConfig
+from ..runtimes.triton.model_repository import TritonModelRepository
+from .destination import GraphDestination
+from .target import GraphExportTarget
 
 
 class TritonRepositoryTarget(GraphExportTarget):
@@ -18,7 +21,7 @@ class TritonRepositoryTarget(GraphExportTarget):
         model_name_prefix : str
             Prefix of every model name; give each export served by one server its own prefix.
         config : TritonModelConfig
-            Serving options of every model.
+            Serving options of every model; ``max_batch_size`` applies to the batched graphs only.
 
         Raises
         ------
@@ -43,7 +46,7 @@ class TritonRepositoryTarget(GraphExportTarget):
         """
         return RuntimeKind.TRITON
 
-    def destination(self, role: str) -> GraphDestination:
+    def destination(self, role: str, *, is_batched: bool = True) -> GraphDestination:
         """
         Add the model ``<prefix>_<role>`` to the repository.
 
@@ -51,6 +54,9 @@ class TritonRepositoryTarget(GraphExportTarget):
         ----------
         role : str
             Role of the graph in the model.
+        is_batched : bool
+            Whether the first axis of every input and output is a batch of requests. False serves the graph with
+            ``max_batch_size`` 0, whatever ``config`` says.
 
         Returns
         -------
@@ -64,4 +70,5 @@ class TritonRepositoryTarget(GraphExportTarget):
         """
         self._check_role(role)
         name: str = f"{self._model_name_prefix}_{role}"
-        return GraphDestination(name=name, path=self._repository.add_model(name, self._config))
+        config: TritonModelConfig = self._config if is_batched else dataclasses.replace(self._config, max_batch_size=0)
+        return GraphDestination(name=name, path=self._repository.add_model(name, config))

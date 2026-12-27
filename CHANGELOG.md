@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.2.0] - Unreleased
+
+### Added
+
+- `TensorRowGroups`: how the rows of packed tensors are divided into consecutive groups, such as the detections of each image of a batch, on their device. It is `array_utility.RowGroups` in the same terms and converts from and to it; the host waits for the device only where a method says so.
+- `HostUpload`: copies of host values to a device that do not wait for the device, staged in pinned memory for CUDA.
+- `HostDownload`: copies of several device tensors to the host in one transfer, bit for bit, so the host waits once.
+- `GraphExportSettings` and `GraphExporter`: the export of the graphs of a checkpoint as ONNX files or Triton models, chosen by settings that build from a Hydra section, so a task package writes neither twice.
+- `is_batched` of `GraphExportTarget.destination`: Triton serves graphs whose first axis is not a batch of requests without batching.
+- `RuntimeSettings.check_exportable`: refuses settings that name an export instead of a checkpoint.
+- `DeviceConstant`: a constant given as an array or numbers, uploaded once per device and element type.
+- `WidestFloat`: the widest floating-point type of a device, `float32` on MPS and `float64` elsewhere.
+- `ExportManifest`: the base of the manifest dataclass of a task package. A subclass declares `MANIFEST_FILE`, `EXPORT_KIND`, its fields and `recorded_graphs`; `read`, `write`, the `runtime` field and the checks of the graph names are inherited.
+- `ExportManifestFile.build(record_type)`: builds a dataclass from recorded values with `DataclassInitializer`.
+
+### Changed
+
+- `import inference_engine` no longer imports PyTorch: the names that need it are imported on first access, and options, settings and manifests work without it. Every name stays where it was.
+- `TorchRuntime.to_model_input` and `to_device`, and the inputs of `TorchGraphRuntime` and `OnnxGraphRuntime.run_tensors`, are uploaded without waiting for the device. A pinned tensor given on CUDA must not be overwritten before the copy has run.
+- `TorchRuntime.to_model_input` takes `float64` host tensors on MPS, converting them before the upload.
+- `TorchGraphRuntime.run` takes read-only arrays without a warning, and passes a zero-dimensional array on as such.
+- A manifest holding a value that belongs to no field is a `ValueError`; it was ignored.
+- **Breaking for deep imports:** the folders are grouped by framework into `runtimes/onnx/`, `runtimes/triton/` and `runtimes/pytorch/`. Names imported from `inference_engine` itself are unchanged.
+- `dataclass-initializer` and `array-utility` are dependencies.
+
+### Removed
+
+- `ExportedGraphOptions` and `RuntimeSettings.graph_options`, which repeated the fields of `RuntimeSettings`. The configuration layout is unchanged.
+- The accessors `string`, `integer`, `number`, `enum` and `has` of `ExportManifestFile`, and its `write`, `require_graphs` and `TRITON_REPOSITORY_DIRECTORY`, which `ExportManifest` replaces. The manifest files themselves are unchanged.
+
+### Migration
+
+| Before | After |
+| ------ | ----- |
+| `ExportedGraphOptions(...).open(runtime, device, directory, name)` | `RuntimeSettings(runtime=runtime, device=device, ...).open_graph(directory, name)` |
+| A manifest dataclass with its own `runtime`, `read` and `write`, calling `ExportManifestFile.require_graphs` | `class Manifest(ExportManifest)` with `EXPORT_KIND` and `recorded_graphs` |
+| `inference_engine.onnx_runtime`, `.runtimes`, `.graph_runtime`, `.graph_runtimes`, `.triton_repository`, `.onnx_exporter`; `RuntimeSettings` in `.graph_exports`; Triton enums in `.options` | import the names from `inference_engine` |
+| `ExportManifestFile.TRITON_REPOSITORY_DIRECTORY` | `ExportManifest.TRITON_REPOSITORY_DIRECTORY` |
+| `Configuration(size=file.integer("size"), ...)` | `file.build(Configuration)` |
+
 ## 0.1.0
 
 ### Changed
