@@ -9,15 +9,15 @@ import torch
 @dataclass(frozen=True)
 class OnnxExporter:
     """
-    Exports a PyTorch module taking keyword tensors to an ONNX graph that ``OnnxGraphRuntime`` runs.
+    Exports a PyTorch module taking keyword tensors to an ONNX model that ``OnnxModelRuntime`` runs.
 
-    The graph inputs are named after the keyword arguments and keep the order of the example inputs. Weights are saved
-    as external data next to the graph, so models over 2 GB export too. Exporting needs ``onnx`` and ``onnxscript``.
+    Inputs are named after the keyword arguments and keep the order of the example inputs. Weights are saved as external
+    data next to the model, so models over 2 GB export too. Exporting needs ``onnx`` and ``onnxscript``.
 
     Attributes
     ----------
     opset_version : int
-        ONNX operator set the graph targets; 18 is supported by current ONNX Runtime and TensorRT releases.
+        ONNX operator set the model targets; 18 is supported by current ONNX Runtime and TensorRT releases.
 
     Raises
     ------
@@ -40,14 +40,14 @@ class OnnxExporter:
         path: Path,
     ) -> None:
         """
-        Trace a module on example inputs and save it as an ONNX graph.
+        Trace a module on example inputs and save it as an ONNX model.
 
         Parameters
         ----------
         module : torch.nn.Module
             Module in evaluation mode whose ``forward`` takes the example inputs as keyword arguments.
         example_inputs : Mapping[str, torch.Tensor]
-            One tensor per graph input, on the device and in the type of the module.
+            One tensor per model input, on the device and in the type of the module.
         output_names : Sequence[str]
             Names of the returned tensors, in order.
         dynamic_axes : Mapping[str, Mapping[int, str]]
@@ -111,11 +111,11 @@ class OnnxExporter:
     def _require_dynamic_axes(program: torch.onnx.ONNXProgram, dynamic_axes: Mapping[str, Mapping[int, str]]) -> None:
         # PyTorch reports success when tracing turned a dynamic axis into the size of the example.
         fixed: list[str] = [
-            f"{graph_input.name}[{axis}] ({axis_name}) to {graph_input.shape[axis]}"
-            for graph_input in program.model.graph.inputs
-            if graph_input.name is not None and graph_input.shape is not None
-            for axis, axis_name in dynamic_axes.get(graph_input.name, {}).items()
-            if isinstance(graph_input.shape[axis], int)
+            f"{model_input.name}[{axis}] ({axis_name}) to {model_input.shape[axis]}"
+            for model_input in program.model.graph.inputs
+            if model_input.name is not None and model_input.shape is not None
+            for axis, axis_name in dynamic_axes.get(model_input.name, {}).items()
+            if isinstance(model_input.shape[axis], int)
         ]
         if fixed:
             raise ValueError(

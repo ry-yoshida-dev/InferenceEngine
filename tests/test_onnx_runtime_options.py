@@ -19,7 +19,7 @@ from inference_engine import (
     Device,
     OnnxAccelerator,
     OnnxExecutionProvider,
-    OnnxGraphRuntime,
+    OnnxModelRuntime,
     OnnxRuntimeOptions,
     RuntimeKind,
     RuntimeSettings,
@@ -27,7 +27,7 @@ from inference_engine import (
 )
 
 EVERY_PROVIDER: frozenset[OnnxExecutionProvider] = frozenset(OnnxExecutionProvider)
-IS_COREML_AVAILABLE: bool = OnnxExecutionProvider.COREML in OnnxGraphRuntime.available_providers()
+IS_COREML_AVAILABLE: bool = OnnxExecutionProvider.COREML in OnnxModelRuntime.available_providers()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -36,14 +36,14 @@ class ExampleSettings(RuntimeSettings):
 
 
 @pytest.fixture(scope="module")
-def graph_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
+def model_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
     graph: onnx.GraphProto = helper.make_graph(
         [helper.make_node("Add", ["features", "features"], ["doubled"])],
         "double",
         [helper.make_tensor_value_info("features", TensorProto.FLOAT, ["batch", 3])],
         [helper.make_tensor_value_info("doubled", TensorProto.FLOAT, ["batch", 3])],
     )
-    path: Path = tmp_path_factory.mktemp("graphs") / "double.onnx"
+    path: Path = tmp_path_factory.mktemp("models") / "double.onnx"
     onnx.save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)]), path)
     return path
 
@@ -277,30 +277,30 @@ def test_unknown_provider_options_are_rejected() -> None:
         build_example(config)
 
 
-def test_cpu_session_runs_with_the_derived_chain(graph_path: Path) -> None:
-    graph: OnnxGraphRuntime = OnnxGraphRuntime(graph_path, Device.CPU)
-    assert graph.providers == (OnnxExecutionProvider.CPU,)
-    assert set(graph.provider_options) == {OnnxExecutionProvider.CPU}
+def test_cpu_session_runs_with_the_derived_chain(model_path: Path) -> None:
+    model: OnnxModelRuntime = OnnxModelRuntime(model_path, Device.CPU)
+    assert model.providers == (OnnxExecutionProvider.CPU,)
+    assert set(model.provider_options) == {OnnxExecutionProvider.CPU}
 
 
 @pytest.mark.skipif(not IS_COREML_AVAILABLE, reason="needs the Core ML provider of ONNX Runtime")
-def test_coreml_session_applies_the_options(graph_path: Path, tmp_path: Path) -> None:
+def test_coreml_session_applies_the_options(model_path: Path, tmp_path: Path) -> None:
     options: OnnxRuntimeOptions = OnnxRuntimeOptions(
         coreml=CoreMLOptions(compute_units=CoreMLComputeUnits.CPU_ONLY, model_cache_directory=str(tmp_path))
     )
-    graph: OnnxGraphRuntime = OnnxGraphRuntime(graph_path, Device.MPS, options)
-    assert graph.providers == (OnnxExecutionProvider.COREML, OnnxExecutionProvider.CPU)
-    applied: dict[str, str] = graph.provider_options[OnnxExecutionProvider.COREML]
+    model: OnnxModelRuntime = OnnxModelRuntime(model_path, Device.MPS, options)
+    assert model.providers == (OnnxExecutionProvider.COREML, OnnxExecutionProvider.CPU)
+    applied: dict[str, str] = model.provider_options[OnnxExecutionProvider.COREML]
     assert {name: applied[name] for name in options.coreml.provider_options()} == options.coreml.provider_options()
 
 
-def test_providers_onnx_runtime_fails_to_create_raise(monkeypatch: pytest.MonkeyPatch, graph_path: Path) -> None:
-    claimed: frozenset[OnnxExecutionProvider] = OnnxGraphRuntime.available_providers() | {OnnxExecutionProvider.CUDA}
-    if OnnxExecutionProvider.CUDA in OnnxGraphRuntime.available_providers():
+def test_providers_onnx_runtime_fails_to_create_raise(monkeypatch: pytest.MonkeyPatch, model_path: Path) -> None:
+    claimed: frozenset[OnnxExecutionProvider] = OnnxModelRuntime.available_providers() | {OnnxExecutionProvider.CUDA}
+    if OnnxExecutionProvider.CUDA in OnnxModelRuntime.available_providers():
         pytest.skip("CUDA is really available")
-    monkeypatch.setattr(OnnxGraphRuntime, "available_providers", staticmethod(lambda: claimed))
+    monkeypatch.setattr(OnnxModelRuntime, "available_providers", staticmethod(lambda: claimed))
     with (
         pytest.warns(UserWarning, match="not in available provider names"),
         pytest.raises(RuntimeError, match=r"could not create the providers \['CUDAExecutionProvider'\]"),
     ):
-        OnnxGraphRuntime(graph_path, Device.CUDA)
+        OnnxModelRuntime(model_path, Device.CUDA)

@@ -11,18 +11,18 @@ import torch
 from inference_engine import (
     Array,
     Device,
-    GraphRuntime,
+    ModelRuntime,
     OnnxAccelerator,
     OnnxExecutionProvider,
     OnnxExporter,
-    OnnxGraphRuntime,
+    OnnxModelRuntime,
     OnnxRuntimeOptions,
     Precision,
-    TorchGraphRuntime,
+    TorchModelRuntime,
     TorchRuntime,
-    TritonGraphRuntime,
     TritonModelConfig,
     TritonModelRepository,
+    TritonModelRuntime,
     TritonProtocol,
 )
 from inference_engine.testing import InProcessInferInput, InProcessTritonServer
@@ -57,15 +57,15 @@ def example_inputs(batch_size: int) -> dict[str, Array]:
     }
 
 
-def torch_graph(precision: Precision = Precision.FLOAT32) -> TorchGraphRuntime:
-    return TorchGraphRuntime(
+def torch_model(precision: Precision = Precision.FLOAT32) -> TorchModelRuntime:
+    return TorchModelRuntime(
         build_scorer(), TorchRuntime(Device.CPU, precision), ("features", "token_ids"), ("projected", "scores")
     )
 
 
 @pytest.fixture(scope="module")
 def onnx_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    path: Path = tmp_path_factory.mktemp("graphs") / "scorer.onnx"
+    path: Path = tmp_path_factory.mktemp("models") / "scorer.onnx"
     OnnxExporter().export(
         build_scorer(),
         {"features": torch.randn(2, 3), "token_ids": torch.tensor([1, 2])},
@@ -76,16 +76,16 @@ def onnx_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return path
 
 
-def test_torch_graph_names_its_outputs_and_keeps_float64_inputs_in_the_module_precision() -> None:
-    graph: GraphRuntime = torch_graph()
-    outputs: dict[str, Array] = graph.run(example_inputs(5))
+def test_torch_model_names_its_outputs_and_keeps_float64_inputs_in_the_module_precision() -> None:
+    model: ModelRuntime = torch_model()
+    outputs: dict[str, Array] = model.run(example_inputs(5))
     assert list(outputs) == ["projected", "scores"]
     assert outputs["projected"].shape == (5, 4)
     assert outputs["projected"].dtype == np.float32
 
 
-def test_torch_graph_widens_bfloat16_outputs() -> None:
-    outputs: dict[str, Array] = torch_graph(Precision.BFLOAT16).run(example_inputs(2))
+def test_torch_model_widens_bfloat16_outputs() -> None:
+    outputs: dict[str, Array] = torch_model(Precision.BFLOAT16).run(example_inputs(2))
     assert outputs["scores"].dtype == np.float32
 
 
@@ -93,86 +93,86 @@ def tensors_of(inputs: dict[str, Array]) -> dict[str, torch.Tensor]:
     return {name: torch.from_numpy(values) for name, values in inputs.items()}
 
 
-def test_torch_graph_runs_tensors_in_the_module_precision_without_numpy() -> None:
+def test_torch_model_runs_tensors_in_the_module_precision_without_numpy() -> None:
     inputs: dict[str, Array] = example_inputs(4)
-    expected: dict[str, Array] = torch_graph().run(inputs)
-    outputs: dict[str, torch.Tensor] = torch_graph(Precision.BFLOAT16).run_tensors(tensors_of(inputs))
+    expected: dict[str, Array] = torch_model().run(inputs)
+    outputs: dict[str, torch.Tensor] = torch_model(Precision.BFLOAT16).run_tensors(tensors_of(inputs))
     assert list(outputs) == ["projected", "scores"]
     assert outputs["scores"].dtype == torch.bfloat16
     assert not outputs["scores"].requires_grad
     np.testing.assert_allclose(outputs["scores"].float().numpy(), expected["scores"].astype(np.float64), atol=0.1)
-    float_outputs: dict[str, torch.Tensor] = torch_graph().run_tensors(tensors_of(inputs))
-    assert torch_graph().tensor_device == torch.device("cpu")
+    float_outputs: dict[str, torch.Tensor] = torch_model().run_tensors(tensors_of(inputs))
+    assert torch_model().tensor_device == torch.device("cpu")
     for name, values in expected.items():
         np.testing.assert_array_equal(float_outputs[name].numpy(), values)
     with pytest.raises(ValueError, match=r"missing \['token_ids'\]"):
-        torch_graph().run_tensors({"features": torch.zeros(2, 3)})
+        torch_model().run_tensors({"features": torch.zeros(2, 3)})
 
 
-def test_onnx_graph_runs_tensors_of_the_module_on_the_cpu(onnx_path: Path) -> None:
+def test_onnx_model_runs_tensors_of_the_module_on_the_cpu(onnx_path: Path) -> None:
     inputs: dict[str, Array] = example_inputs(3)
-    expected: dict[str, Array] = torch_graph().run(inputs)
+    expected: dict[str, Array] = torch_model().run(inputs)
     tensors: dict[str, torch.Tensor] = tensors_of(inputs)
     tensors["features"] = tensors["features"].to(torch.bfloat16)
-    outputs: dict[str, torch.Tensor] = OnnxGraphRuntime(onnx_path, Device.CPU).run_tensors(tensors)
+    outputs: dict[str, torch.Tensor] = OnnxModelRuntime(onnx_path, Device.CPU).run_tensors(tensors)
     assert outputs["scores"].device.type == "cpu"
     assert outputs["scores"].dtype == torch.float32
     np.testing.assert_allclose(outputs["scores"].numpy(), expected["scores"].astype(np.float64), atol=0.05)
 
 
 def test_missing_and_unexpected_inputs_raise() -> None:
-    graph: GraphRuntime = torch_graph()
+    model: ModelRuntime = torch_model()
     inputs: dict[str, Array] = example_inputs(2)
     with pytest.raises(ValueError, match=r"missing \['token_ids'\]"):
-        graph.run({"features": inputs["features"]})
+        model.run({"features": inputs["features"]})
     with pytest.raises(ValueError, match=r"unexpected \['extra'\]"):
-        graph.run({**inputs, "extra": np.zeros(1)})
+        model.run({**inputs, "extra": np.zeros(1)})
 
 
-def test_select_inputs_drops_features_the_graph_does_not_take() -> None:
-    graph: GraphRuntime = torch_graph()
+def test_select_inputs_drops_features_the_model_does_not_take() -> None:
+    model: ModelRuntime = torch_model()
     inputs: dict[str, Array] = example_inputs(2)
-    assert list(graph.select_inputs({**inputs, "attention_mask": np.ones(2)})) == ["features", "token_ids"]
+    assert list(model.select_inputs({**inputs, "attention_mask": np.ones(2)})) == ["features", "token_ids"]
     with pytest.raises(ValueError, match="missing"):
-        graph.select_inputs({"features": inputs["features"]})
+        model.select_inputs({"features": inputs["features"]})
 
 
 def test_repeated_names_raise() -> None:
     with pytest.raises(ValueError, match="unique"):
-        TorchGraphRuntime(build_scorer(), TorchRuntime(Device.CPU, Precision.FLOAT32), ("a", "a"), ("b",))
+        TorchModelRuntime(build_scorer(), TorchRuntime(Device.CPU, Precision.FLOAT32), ("a", "a"), ("b",))
 
 
-def test_onnx_graph_matches_the_module_on_another_batch_size(onnx_path: Path) -> None:
-    graph: OnnxGraphRuntime = OnnxGraphRuntime(onnx_path, Device.CPU)
-    assert graph.input_names == ("features", "token_ids")
-    assert graph.output_names == ("projected", "scores")
-    assert graph.providers == (OnnxExecutionProvider.CPU,)
+def test_onnx_model_matches_the_module_on_another_batch_size(onnx_path: Path) -> None:
+    model: OnnxModelRuntime = OnnxModelRuntime(onnx_path, Device.CPU)
+    assert model.input_names == ("features", "token_ids")
+    assert model.output_names == ("projected", "scores")
+    assert model.providers == (OnnxExecutionProvider.CPU,)
     inputs: dict[str, Array] = example_inputs(7)
-    expected: dict[str, Array] = torch_graph().run(inputs)
-    outputs: dict[str, Array] = graph.run(inputs)
-    for name in graph.output_names:
+    expected: dict[str, Array] = torch_model().run(inputs)
+    outputs: dict[str, Array] = model.run(inputs)
+    for name in model.output_names:
         np.testing.assert_allclose(outputs[name].astype(np.float64), expected[name].astype(np.float64), atol=1e-6)
 
 
-def test_onnx_graph_converts_inputs_to_the_declared_types(onnx_path: Path) -> None:
+def test_onnx_model_converts_inputs_to_the_declared_types(onnx_path: Path) -> None:
     inputs: dict[str, Array] = example_inputs(3)
-    outputs: dict[str, Array] = OnnxGraphRuntime(onnx_path, Device.CPU).run(
+    outputs: dict[str, Array] = OnnxModelRuntime(onnx_path, Device.CPU).run(
         {"features": inputs["features"].astype(np.float64), "token_ids": inputs["token_ids"].astype(np.int32)}
     )
     assert outputs["scores"].dtype == np.float32
 
 
-def test_missing_graph_raises(tmp_path: Path) -> None:
+def test_missing_model_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
-        OnnxGraphRuntime(tmp_path / "missing.onnx", Device.CPU)
+        OnnxModelRuntime(tmp_path / "missing.onnx", Device.CPU)
 
 
 @pytest.mark.skipif(
-    OnnxExecutionProvider.TENSORRT in OnnxGraphRuntime.available_providers(), reason="TensorRT is available"
+    OnnxExecutionProvider.TENSORRT in OnnxModelRuntime.available_providers(), reason="TensorRT is available"
 )
 def test_unavailable_provider_raises(onnx_path: Path) -> None:
     with pytest.raises(RuntimeError, match="TensorrtExecutionProvider"):
-        OnnxGraphRuntime(onnx_path, Device.CUDA, OnnxRuntimeOptions(accelerator=OnnxAccelerator.TENSORRT))
+        OnnxModelRuntime(onnx_path, Device.CUDA, OnnxRuntimeOptions(accelerator=OnnxAccelerator.TENSORRT))
 
 
 def test_export_rejects_dynamic_axes_with_an_example_size_of_one(tmp_path: Path) -> None:
@@ -214,21 +214,21 @@ def serve(monkeypatch: pytest.MonkeyPatch, repository: Path, protocol: TritonPro
 
 
 @pytest.mark.parametrize("protocol", list(TritonProtocol))
-def test_triton_graph_matches_the_module_and_converts_inputs(
+def test_triton_model_matches_the_module_and_converts_inputs(
     monkeypatch: pytest.MonkeyPatch, triton_repository: Path, protocol: TritonProtocol
 ) -> None:
     server: InProcessTritonServer = serve(monkeypatch, triton_repository, protocol)
-    graph: TritonGraphRuntime = TritonGraphRuntime("localhost:8000", "scorer", protocol)
-    assert graph.input_names == ("features", "token_ids")
-    assert graph.output_names == ("projected", "scores")
-    assert graph.model_name == "scorer"
-    assert graph.tensor_device == torch.device("cpu")
+    model: TritonModelRuntime = TritonModelRuntime("localhost:8000", "scorer", protocol)
+    assert model.input_names == ("features", "token_ids")
+    assert model.output_names == ("projected", "scores")
+    assert model.model_name == "scorer"
+    assert model.tensor_device == torch.device("cpu")
     inputs: dict[str, Array] = example_inputs(6)
-    expected: dict[str, Array] = torch_graph().run(inputs)
-    outputs: dict[str, Array] = graph.run(
+    expected: dict[str, Array] = torch_model().run(inputs)
+    outputs: dict[str, Array] = model.run(
         {"features": inputs["features"].astype(np.float64), "token_ids": inputs["token_ids"].astype(np.int32)}
     )
-    for name in graph.output_names:
+    for name in model.output_names:
         np.testing.assert_allclose(outputs[name].astype(np.float64), expected[name].astype(np.float64), atol=1e-6)
     assert server.requests == ["scorer"]
 
@@ -236,9 +236,9 @@ def test_triton_graph_matches_the_module_and_converts_inputs(
 def test_triton_model_that_is_not_ready_raises(monkeypatch: pytest.MonkeyPatch, triton_repository: Path) -> None:
     serve(monkeypatch, triton_repository, TritonProtocol.HTTP)
     with pytest.raises(RuntimeError, match="not ready"):
-        TritonGraphRuntime("localhost:8000", "missing")
+        TritonModelRuntime("localhost:8000", "missing")
     with pytest.raises(ConnectionError, match="localhost:8001"):
-        TritonGraphRuntime("localhost:8001", "scorer")
+        TritonModelRuntime("localhost:8001", "scorer")
 
 
 @pytest.mark.parametrize(
@@ -258,7 +258,7 @@ def test_triton_inputs_of_unsupported_types_and_malformed_metadata_raise(
 
     monkeypatch.setattr(server, "get_model_metadata", describe)
     with pytest.raises(TypeError, match=message):
-        TritonGraphRuntime("localhost:8000", "scorer")
+        TritonModelRuntime("localhost:8000", "scorer")
 
 
 def test_in_process_server_rejects_requests_triton_would_reject(
@@ -279,16 +279,16 @@ def test_in_process_server_rejects_requests_triton_would_reject(
 
 def test_triton_needs_a_url_a_model_name_and_tritonclient(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValueError, match="url"):
-        TritonGraphRuntime(" ", "scorer")
+        TritonModelRuntime(" ", "scorer")
     with pytest.raises(ValueError, match="model_name"):
-        TritonGraphRuntime("localhost:8000", "")
+        TritonModelRuntime("localhost:8000", "")
     monkeypatch.setitem(sys.modules, TritonProtocol.GRPC.client_module, None)
     with pytest.raises(ModuleNotFoundError, match=r"inference-engine\[triton\]"):
-        TritonGraphRuntime("localhost:8000", "scorer", TritonProtocol.GRPC)
+        TritonModelRuntime("localhost:8000", "scorer", TritonProtocol.GRPC)
 
 
 @pytest.mark.parametrize("protocol", list(TritonProtocol))
-def test_tritonclient_offers_what_the_triton_graph_calls(protocol: TritonProtocol) -> None:
+def test_tritonclient_offers_what_the_triton_model_calls(protocol: TritonProtocol) -> None:
     module: ModuleType = pytest.importorskip(protocol.client_module)
     client_type: type = module.InferenceServerClient
     assert next(iter(inspect.signature(client_type).parameters)) == "url"
@@ -305,7 +305,7 @@ def test_tritonclient_offers_what_the_triton_graph_calls(protocol: TritonProtoco
 
 
 def test_export_refuses_a_module_that_fixes_a_dynamic_axis(tmp_path: Path) -> None:
-    path: Path = tmp_path / "graphs" / "upscaler.onnx"
+    path: Path = tmp_path / "models" / "upscaler.onnx"
     with pytest.raises(ValueError, match=r"images\[2\] \(height\) to 8"):
         OnnxExporter().export(
             SizeFixingUpscaler(),

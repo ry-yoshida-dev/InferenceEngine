@@ -5,18 +5,18 @@ from typing import ClassVar, cast
 import numpy as np
 
 from ...array_types import Array
-from ..graph_runtime import GraphRuntime
+from ..model_runtime import ModelRuntime
 from .library_types import TritonClient, TritonClientModule, TritonInferInput, TritonInferResult
 from .protocol import TritonProtocol
 
 
-class TritonGraphRuntime(GraphRuntime):
+class TritonModelRuntime(ModelRuntime):
     """
-    Runs a model graph served by a Triton Inference Server, over HTTP or gRPC.
+    Runs a model served by a Triton Inference Server, over HTTP or gRPC.
 
     The inputs and outputs are read from the model metadata of the server when connecting, and inputs are converted to
     the data type each model input declares, so callers pass what their pre-processing produces, as with
-    ``OnnxGraphRuntime``. ``tritonclient`` is an optional dependency, imported only when connecting.
+    ``OnnxModelRuntime``. ``tritonclient`` is an optional dependency, imported only when connecting.
     """
 
     DATATYPES: ClassVar[dict[str, type[np.generic]]] = {

@@ -3,7 +3,7 @@ from enum import StrEnum
 
 class CoreMLSpecializationStrategy(StrEnum):
     """
-    How Core ML specializes the graph for the hardware when it loads (``SpecializationStrategy``).
+    How Core ML specializes the model for the hardware when it loads (``SpecializationStrategy``).
 
     Attributes
     ----------

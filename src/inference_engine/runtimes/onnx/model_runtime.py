@@ -10,17 +10,17 @@ from torch.utils.dlpack import from_dlpack
 from ...array_types import Array
 from ...options import Device
 from ...tensors import HostUpload
-from ..graph_runtime import GraphRuntime
+from ..model_runtime import ModelRuntime
 from .library_types import OnnxIOBinding, OnnxNodeArg, OnnxSession, OnnxValue
 from .options import OnnxExecutionProvider, OnnxRuntimeOptions
 
 
-class OnnxGraphRuntime(GraphRuntime):
+class OnnxModelRuntime(ModelRuntime):
     """
-    Runs an ONNX graph in-process with ONNX Runtime.
+    Runs an ONNX model in-process with ONNX Runtime.
 
-    Inputs are converted to the element type each graph input declares, so callers pass what their pre-processing
-    produces. ONNX Runtime is an optional dependency, imported only when a graph is opened.
+    Inputs are converted to the element type each model input declares, so callers pass what their pre-processing
+    produces. ONNX Runtime is an optional dependency, imported only when a model is opened.
 
     ``run_tensors`` binds tensors to the session with ONNX Runtime IOBinding on ``tensor_device``, the memory of the
     first session provider: CUDA for TensorRT and CUDA, the CPU otherwise. Outputs are allocated by ONNX Runtime there
@@ -51,7 +51,7 @@ class OnnxGraphRuntime(GraphRuntime):
 
     def __init__(self, model_path: Path, device: Device, options: OnnxRuntimeOptions | None = None) -> None:
         """
-        Open an inference session on a graph, on the providers ``options`` derives for ``device``.
+        Open an inference session on a model, on the providers ``options`` derives for ``device``.
 
         The TensorRT and CUDA providers run on the current CUDA device of PyTorch, the device ``TorchRuntime`` places
         tensors on, so ``run_tensors`` binds the tensors of a PyTorch pipeline without copies.
@@ -77,10 +77,10 @@ class OnnxGraphRuntime(GraphRuntime):
         ModuleNotFoundError
             If ONNX Runtime is not installed.
         TypeError
-            If a graph input or output has an element type without a NumPy counterpart.
+            If a model input or output has an element type without a NumPy counterpart.
         """
         if not model_path.is_file():
-            raise FileNotFoundError(f"no ONNX graph at {model_path}")
+            raise FileNotFoundError(f"no ONNX model at {model_path}")
         runtime_options: OnnxRuntimeOptions = OnnxRuntimeOptions() if options is None else options
         session_providers: list[tuple[str, dict[str, str]]] = runtime_options.session_providers(
             device, self.available_providers(), self._cuda_device_id()
@@ -125,7 +125,7 @@ class OnnxGraphRuntime(GraphRuntime):
         """
         if find_spec("onnxruntime") is None:
             raise ModuleNotFoundError(
-                "ONNX graphs need ONNX Runtime. Install it with: pip install 'inference-engine[onnx]' "
+                "ONNX models need ONNX Runtime. Install it with: pip install 'inference-engine[onnx]' "
                 + "(onnxruntime-gpu instead of onnxruntime for CUDA and TensorRT)",
                 name="onnxruntime",
             )
@@ -138,7 +138,7 @@ class OnnxGraphRuntime(GraphRuntime):
     @property
     def input_names(self) -> tuple[str, ...]:
         """
-        Inputs declared by the graph.
+        Inputs declared by the model.
 
         Returns
         -------
@@ -150,7 +150,7 @@ class OnnxGraphRuntime(GraphRuntime):
     @property
     def output_names(self) -> tuple[str, ...]:
         """
-        Outputs declared by the graph.
+        Outputs declared by the model.
 
         Returns
         -------
@@ -167,7 +167,7 @@ class OnnxGraphRuntime(GraphRuntime):
         Returns
         -------
         dict[str, type[np.generic]]
-            NumPy type of every input, in graph order.
+            NumPy type of every input, in model order.
         """
         return dict(self._input_types)
 
@@ -179,7 +179,7 @@ class OnnxGraphRuntime(GraphRuntime):
         Returns
         -------
         dict[str, type[np.generic]]
-            NumPy type of every output, in graph order.
+            NumPy type of every output, in model order.
         """
         return dict(self._output_types)
 
@@ -222,10 +222,10 @@ class OnnxGraphRuntime(GraphRuntime):
 
     def run_tensors(self, inputs: Mapping[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         """
-        Run the graph on tensors bound in place, without passing through NumPy.
+        Run the model on tensors bound in place, without passing through NumPy.
 
         Each input is detached, moved once to ``tensor_device`` when it is elsewhere, converted to the element type its
-        graph input declares and made contiguous; inputs already in that form are bound as they are. Outputs are
+        model input declares and made contiguous; inputs already in that form are bound as they are. Outputs are
         allocated by ONNX Runtime on ``tensor_device`` for every call, so tensors kept from earlier calls are never
         overwritten.
 
@@ -248,7 +248,7 @@ class OnnxGraphRuntime(GraphRuntime):
         Raises
         ------
         ValueError
-            If an input is missing or not taken by the graph.
+            If an input is missing or not taken by the model.
         RuntimeError
             If the installed ONNX Runtime cannot export outputs through DLPack, or the session computes on CUDA but the
             installed PyTorch has no CUDA.
@@ -306,6 +306,6 @@ class OnnxGraphRuntime(GraphRuntime):
         for node_arg in node_args:
             element_type: type[np.generic] | None = cls.ELEMENT_TYPES.get(node_arg.type)
             if element_type is None:
-                raise TypeError(f"the graph {kind} {node_arg.name!r} has the unsupported type {node_arg.type}.")
+                raise TypeError(f"the model {kind} {node_arg.name!r} has the unsupported type {node_arg.type}.")
             element_types[node_arg.name] = element_type
         return element_types

@@ -7,9 +7,9 @@ from .instance_kind import TritonInstanceKind
 @dataclass(frozen=True, kw_only=True)
 class TritonModelConfig:
     """
-    Serving options of an ONNX graph in a Triton model repository, written as its ``config.pbtxt``.
+    Serving options of an ONNX model in a Triton model repository, written as its ``config.pbtxt``.
 
-    The inputs and outputs are not listed: the ONNX Runtime backend of Triton completes them from the graph, which
+    The inputs and outputs are not listed: the ONNX Runtime backend of Triton completes them from the model, which
     keeps the dynamic axes of ``OnnxExporter``.
 
     Attributes
@@ -22,7 +22,7 @@ class TritonModelConfig:
     instance_count : int
         Number of model instances per GPU, or on the CPU, running requests in parallel.
     tensorrt_precision : Precision | None
-        None to run the graph with ONNX Runtime alone; a precision to let ONNX Runtime hand the graph to TensorRT,
+        None to run the model with ONNX Runtime alone; a precision to let ONNX Runtime hand the model to TensorRT,
         which builds an engine in ``float32`` or ``float16`` when the model loads. Needs a GPU.
 
     Raises

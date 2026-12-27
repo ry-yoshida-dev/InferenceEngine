@@ -3,7 +3,7 @@ from typing import Protocol
 
 class OnnxNodeArg(Protocol):
     """
-    Input or output of an ONNX Runtime session, as far as ``OnnxGraphRuntime`` reads it.
+    Input or output of an ONNX Runtime session, as far as ``OnnxModelRuntime`` reads it.
 
     ONNX Runtime ships no type information, so its objects are viewed through this protocol.
     """
@@ -16,7 +16,7 @@ class OnnxNodeArg(Protocol):
         Returns
         -------
         str
-            Graph name.
+            Model name.
         """
         ...
 

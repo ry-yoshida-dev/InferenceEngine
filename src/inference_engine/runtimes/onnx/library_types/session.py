@@ -8,30 +8,30 @@ from .node_arg import OnnxNodeArg
 
 class OnnxSession(Protocol):
     """
-    ONNX Runtime inference session, as far as ``OnnxGraphRuntime`` uses it.
+    ONNX Runtime inference session, as far as ``OnnxModelRuntime`` uses it.
 
     ONNX Runtime ships no type information, so its session is viewed through this protocol.
     """
 
     def get_inputs(self) -> Sequence[OnnxNodeArg]:
         """
-        List the graph inputs.
+        List the model inputs.
 
         Returns
         -------
         Sequence[OnnxNodeArg]
-            Inputs in graph order.
+            Inputs in model order.
         """
         ...
 
     def get_outputs(self) -> Sequence[OnnxNodeArg]:
         """
-        List the graph outputs.
+        List the model outputs.
 
         Returns
         -------
         Sequence[OnnxNodeArg]
-            Outputs in graph order.
+            Outputs in model order.
         """
         ...
 
@@ -59,14 +59,14 @@ class OnnxSession(Protocol):
 
     def run(self, output_names: list[str], input_feed: dict[str, Array]) -> Sequence[object]:
         """
-        Run the graph.
+        Run the model.
 
         Parameters
         ----------
         output_names : list[str]
             Outputs to return.
         input_feed : dict[str, Array]
-            Every graph input.
+            Every model input.
 
         Returns
         -------
@@ -88,7 +88,7 @@ class OnnxSession(Protocol):
 
     def run_with_iobinding(self, iobinding: OnnxIOBinding) -> None:
         """
-        Run the graph on the bound inputs, writing the bound outputs.
+        Run the model on the bound inputs, writing the bound outputs.
 
         Parameters
         ----------

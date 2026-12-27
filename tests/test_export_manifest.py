@@ -17,7 +17,7 @@ class ScoreActivation(Enum):
 
 @dataclass(frozen=True, kw_only=True)
 class ClassifierManifest(ExportManifest):
-    """Two graphs, numbers and optional fields, as the classifiers and encoders record."""
+    """Two models, numbers and optional fields, as the classifiers and encoders record."""
 
     MANIFEST_FILE: ClassVar[str] = "classifier.json"
     EXPORT_KIND: ClassVar[str] = "classifier"
@@ -36,23 +36,23 @@ class ClassifierManifest(ExportManifest):
         if self.token_limit <= 0:
             raise ValueError(f"token_limit must be positive. got {self.token_limit}")
 
-    def recorded_graphs(self) -> Mapping[str, str]:
-        graphs: dict[str, str] = {"image_encoder": self.image_encoder}
-        return graphs if self.text_encoder is None else graphs | {"text_encoder": self.text_encoder}
+    def recorded_models(self) -> Mapping[str, str]:
+        models: dict[str, str] = {"image_encoder": self.image_encoder}
+        return models if self.text_encoder is None else models | {"text_encoder": self.text_encoder}
 
 
 @dataclass(frozen=True, kw_only=True)
 class TrackerManifest(ExportManifest):
-    """Graphs by role and a nested model configuration, as the point tracker records."""
+    """Models by role and a nested model configuration, as the point tracker records."""
 
     MANIFEST_FILE: ClassVar[str] = "tracker.json"
     EXPORT_KIND: ClassVar[str] = "tracker"
 
-    graph_names: dict[str, str]
+    model_names: dict[str, str]
     configuration: dict[str, object] = field(default_factory=dict[str, object])
 
-    def recorded_graphs(self) -> Mapping[str, str]:
-        return self.graph_names
+    def recorded_models(self) -> Mapping[str, str]:
+        return self.model_names
 
 
 @dataclass(frozen=True)
@@ -87,7 +87,7 @@ def write_classifier(directory: Path, **values: object) -> None:
             score_activation=ScoreActivation.SIGMOID,
         ),
         TrackerManifest(
-            runtime=RuntimeKind.ONNX, graph_names={"drift": "drift.onnx"}, configuration={"height": 256, "score": 0.5}
+            runtime=RuntimeKind.ONNX, model_names={"drift": "drift.onnx"}, configuration={"height": 256, "score": 0.5}
         ),
     ],
 )
@@ -163,13 +163,13 @@ def test_refused_values_are_reported_with_the_file(values: dict[str, object], me
         ClassifierManifest.read(tmp_path)
 
 
-@pytest.mark.parametrize("graph_names", [{"drift": 3}, ["drift.onnx"], None])
-def test_graph_names_by_role_must_be_strings(graph_names: object, tmp_path: Path) -> None:
-    values: dict[str, object] = {"runtime": "onnx", "graph_names": graph_names}
+@pytest.mark.parametrize("model_names", [{"drift": 3}, ["drift.onnx"], None])
+def test_model_names_by_role_must_be_strings(model_names: object, tmp_path: Path) -> None:
+    values: dict[str, object] = {"runtime": "onnx", "model_names": model_names}
     (tmp_path / "tracker.json").write_text(json.dumps(values), encoding="utf-8")
     with pytest.raises(TypeError, match=r"tracker\.json.*") as error:
         TrackerManifest.read(tmp_path)
-    assert "graph_names" in str(error.value)
+    assert "model_names" in str(error.value)
 
 
 def test_a_nested_object_builds_its_own_dataclass(tmp_path: Path) -> None:
@@ -183,8 +183,8 @@ def test_a_nested_object_builds_its_own_dataclass(tmp_path: Path) -> None:
         ExportManifestFile(path, {}).build(Path)
 
 
-def test_manifests_refuse_pytorch_and_blank_graph_names() -> None:
+def test_manifests_refuse_pytorch_and_blank_model_names() -> None:
     with pytest.raises(ValueError, match="ONNX Runtime or Triton"):
-        TrackerManifest(runtime=RuntimeKind.PYTORCH, graph_names={"drift": "drift.onnx"})
+        TrackerManifest(runtime=RuntimeKind.PYTORCH, model_names={"drift": "drift.onnx"})
     with pytest.raises(ValueError, match=r"blank: \['decoder'\]"):
-        TrackerManifest(runtime=RuntimeKind.TRITON, graph_names={"encoder": "clip_encoder", "decoder": " "})
+        TrackerManifest(runtime=RuntimeKind.TRITON, model_names={"encoder": "clip_encoder", "decoder": " "})

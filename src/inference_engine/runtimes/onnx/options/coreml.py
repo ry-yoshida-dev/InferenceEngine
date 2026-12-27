@@ -8,7 +8,7 @@ from .coreml_specialization_strategy import CoreMLSpecializationStrategy
 @dataclass(frozen=True, kw_only=True)
 class CoreMLOptions:
     """
-    Options of the ONNX Runtime Core ML execution provider, which converts the graph into a Core ML model.
+    Options of the ONNX Runtime Core ML execution provider, which converts the model into a Core ML model.
 
     Each field maps to the provider option of ONNX Runtime 1.32 named in its description. The defaults are those of
     ONNX Runtime except ``model_format``: the ML Program format runs more operators on the GPU and Neural Engine.
@@ -18,7 +18,7 @@ class CoreMLOptions:
     compute_units : CoreMLComputeUnits
         Hardware Core ML may run on (``MLComputeUnits``).
     model_format : CoreMLModelFormat
-        Core ML model format the graph is converted into (``ModelFormat``).
+        Core ML model format the model is converted into (``ModelFormat``).
     specialization_strategy : CoreMLSpecializationStrategy
         How Core ML specializes the model when it loads (``SpecializationStrategy``).
     is_low_precision_gpu_accumulation_allowed : bool
@@ -27,8 +27,8 @@ class CoreMLOptions:
     model_cache_directory : str | None
         Directory the converted Core ML models are kept in across sessions (``ModelCacheDirectory``), saving the
         conversion and compilation on later loads; None converts in a temporary directory for every session. The
-        cache is keyed by the ``COREML_CACHE_KEY`` metadata of the graph, or else by its path, and is not checked
-        against changes of the graph: clear it after exporting again to the same path.
+        cache is keyed by the ``COREML_CACHE_KEY`` metadata of the model, or else by its path, and is not checked
+        against changes of the model: clear it after exporting again to the same path.
 
     Raises
     ------

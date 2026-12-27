@@ -7,7 +7,7 @@ from .infer_result import TritonInferResult
 
 class TritonClient(Protocol):
     """
-    Triton Inference Server client of either protocol, as far as ``TritonGraphRuntime`` uses it.
+    Triton Inference Server client of either protocol, as far as ``TritonModelRuntime`` uses it.
 
     ``tritonclient`` ships no type information, so its clients are viewed through this protocol.
     """

@@ -3,7 +3,7 @@ from typing import Protocol
 
 class OnnxValue(Protocol):
     """
-    Tensor ONNX Runtime returns from a run with an ``OnnxIOBinding``, as far as ``OnnxGraphRuntime`` reads it.
+    Tensor ONNX Runtime returns from a run with an ``OnnxIOBinding``, as far as ``OnnxModelRuntime`` reads it.
 
     Only its DLPack protocol is used, so ``torch.from_dlpack`` takes the memory over without a copy, wherever it lies.
     """

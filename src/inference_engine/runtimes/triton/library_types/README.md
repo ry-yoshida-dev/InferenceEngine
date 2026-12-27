@@ -2,7 +2,7 @@
 
 ## Overview
 
-Protocols typing the `tritonclient` objects `TritonGraphRuntime` uses, since `tritonclient` ships no type information. The HTTP and gRPC sub-packages offer the same classes, so one set of views serves both.
+Protocols typing the `tritonclient` objects `TritonModelRuntime` uses, since `tritonclient` ships no type information. The HTTP and gRPC sub-packages offer the same classes, so one set of views serves both.
 
 ## Components
 

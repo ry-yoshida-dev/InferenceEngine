@@ -7,9 +7,9 @@ import numpy as np
 
 from ..array_types import Array
 from ..options import Device
-from ..runtimes.onnx.graph_runtime import OnnxGraphRuntime
-from ..runtimes.triton.graph_runtime import TritonGraphRuntime
+from ..runtimes.onnx.model_runtime import OnnxModelRuntime
 from ..runtimes.triton.model_repository import TritonModelRepository
+from ..runtimes.triton.model_runtime import TritonModelRuntime
 from ..runtimes.triton.protocol import TritonProtocol
 from .in_process_infer_input import InProcessInferInput
 from .in_process_infer_result import InProcessInferResult
@@ -18,7 +18,7 @@ from .in_process_infer_result import InProcessInferResult
 class InProcessTritonServer:
     """
     Serves the ONNX models of a Triton model repository in-process with ONNX Runtime, through the calls
-    ``TritonGraphRuntime`` makes of ``tritonclient``, so code reaching Triton is tested without a server.
+    ``TritonModelRuntime`` makes of ``tritonclient``, so code reaching Triton is tested without a server.
 
     Install ``client_module()`` in place of the ``tritonclient`` module of the protocol, e.g. with pytest
     ``monkeypatch.setitem(sys.modules, protocol.client_module, server.client_module())``. Every model loads
@@ -26,7 +26,7 @@ class InProcessTritonServer:
     """
 
     DATATYPES: ClassVar[dict[type[np.generic], str]] = {
-        element_type: datatype for datatype, element_type in TritonGraphRuntime.DATATYPES.items()
+        element_type: datatype for datatype, element_type in TritonModelRuntime.DATATYPES.items()
     }
 
     def __init__(self, repository: Path, protocol: TritonProtocol, url: str) -> None:
@@ -44,7 +44,7 @@ class InProcessTritonServer:
         self.protocol: TritonProtocol = protocol
         self.url: str = url
         self.requests: list[str] = []
-        self._graphs: dict[str, OnnxGraphRuntime] = {}
+        self._models: dict[str, OnnxModelRuntime] = {}
 
     def client_module(self) -> SimpleNamespace:
         """
@@ -73,7 +73,7 @@ class InProcessTritonServer:
         Returns
         -------
         bool
-            True when the model's graph exists.
+            True when the ONNX file of the model exists.
         """
         return model_version == "" and self._path(model_name).is_file()
 
@@ -103,17 +103,17 @@ class InProcessTritonServer:
         expected: dict[str, bool] = {"as_json": True} if self.protocol is TritonProtocol.GRPC else {}
         if options != expected:
             raise ValueError(f"a {self.protocol.value} client must pass {expected}. got {options}")
-        graph: OnnxGraphRuntime = self._graph(model_name)
+        model: OnnxModelRuntime = self._model(model_name)
         return {
             "name": model_name,
             "versions": ["1"],
             "inputs": [
                 {"name": name, "datatype": self.DATATYPES[element_type]}
-                for name, element_type in graph.input_types.items()
+                for name, element_type in model.input_types.items()
             ],
             "outputs": [
                 {"name": name, "datatype": self.DATATYPES[element_type]}
-                for name, element_type in graph.output_types.items()
+                for name, element_type in model.output_types.items()
             ],
         }
 
@@ -154,7 +154,7 @@ class InProcessTritonServer:
             if self.DATATYPES.get(request.data.dtype.type) != request.datatype:
                 raise ValueError(f"the input {request.name!r} holds {request.data.dtype}, not {request.datatype}.")
             feed[request.name] = request.data
-        computed: dict[str, Array] = self._graph(model_name).run(feed)
+        computed: dict[str, Array] = self._model(model_name).run(feed)
         return InProcessInferResult({name: computed[name] for name in outputs})
 
     def _connect(self, url: str) -> "InProcessTritonServer":
@@ -165,7 +165,7 @@ class InProcessTritonServer:
     def _path(self, model_name: str) -> Path:
         return self.repository / model_name / "1" / TritonModelRepository.MODEL_FILE
 
-    def _graph(self, model_name: str) -> OnnxGraphRuntime:
-        if model_name not in self._graphs:
-            self._graphs[model_name] = OnnxGraphRuntime(self._path(model_name), Device.CPU)
-        return self._graphs[model_name]
+    def _model(self, model_name: str) -> OnnxModelRuntime:
+        if model_name not in self._models:
+            self._models[model_name] = OnnxModelRuntime(self._path(model_name), Device.CPU)
+        return self._models[model_name]

@@ -7,12 +7,12 @@ from .execution_provider import OnnxExecutionProvider
 
 class OnnxAccelerator(StrEnum):
     """
-    Hardware backend ONNX Runtime runs exported graphs on, from which the execution providers are derived.
+    Hardware backend ONNX Runtime runs exported models on, from which the execution providers are derived.
 
     ONNX Runtime takes providers in priority order and runs every node on the first provider supporting it, so each
     accelerator is followed by the providers covering the nodes it lacks, down to the CPU. An accelerator other than
     ``AUTO`` must suit the ``Device`` of the settings, which keeps the device of the rest of the pipeline and that of
-    the graphs the same.
+    the models the same.
 
     Attributes
     ----------

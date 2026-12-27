@@ -25,7 +25,7 @@ def run_in_a_new_interpreter(code: str) -> None:
         "import inference_engine",
         "from inference_engine import Device, OnnxRuntimeOptions, Precision, RuntimeKind, TritonModelConfig",
         "import inference_engine.options, inference_engine.runtimes.onnx.options, inference_engine.runtimes.triton",
-        "import inference_engine.graph_exports",
+        "import inference_engine.export, inference_engine.export.onnx",
         """
 from dataclass_initializer import DataclassInitializer
 from omegaconf import OmegaConf

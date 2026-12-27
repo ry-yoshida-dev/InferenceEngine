@@ -5,13 +5,13 @@ import torch
 
 from ...array_types import Array
 from ...tensors import HostUpload
-from ..graph_runtime import GraphRuntime
+from ..model_runtime import ModelRuntime
 from .device_placement import TorchRuntime
 
 
-class TorchGraphRuntime(GraphRuntime):
+class TorchModelRuntime(ModelRuntime):
     """
-    Runs a PyTorch module as a graph of named arrays, on the device and precision of a ``TorchRuntime``.
+    Runs a PyTorch module on named arrays, on the device and precision of a ``TorchRuntime``.
 
     The module takes its inputs as keyword arguments named as ``input_names`` and returns one tensor, or a tuple of
     tensors in ``output_names`` order. Floating-point inputs are cast to the runtime precision; other inputs keep their
@@ -120,7 +120,7 @@ class TorchGraphRuntime(GraphRuntime):
         Raises
         ------
         ValueError
-            If an input is missing or not taken by the graph.
+            If an input is missing or not taken by the model.
         """
         return self._forward(self._checked(inputs))
 

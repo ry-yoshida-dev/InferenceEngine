@@ -3,7 +3,7 @@ from enum import StrEnum
 
 class CoreMLComputeUnits(StrEnum):
     """
-    Hardware Core ML may run a graph on (``MLComputeUnits``), as Apple's ``MLComputeUnits``.
+    Hardware Core ML may run a model on (``MLComputeUnits``), as Apple's ``MLComputeUnits``.
 
     Attributes
     ----------

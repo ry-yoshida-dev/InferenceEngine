@@ -1,3 +1,3 @@
 """
-ONNX Runtime: options, exported graphs and their export. Modules needing ``torch`` are imported by their own names.
+ONNX Runtime: options and the runtime of exported models. Modules needing ``torch`` are imported by their own names.
 """

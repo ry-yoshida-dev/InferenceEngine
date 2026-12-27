@@ -4,21 +4,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..options import RuntimeKind
-from ..runtimes.triton import TritonModelConfig, TritonModelRepository
-from .manifest import ExportManifest
-from .onnx_file_target import OnnxFileTarget
-from .target import GraphExportTarget
-from .triton_repository_target import TritonRepositoryTarget
+from ...options import RuntimeKind
+from ...runtimes.triton import TritonModelConfig, TritonModelRepository
+from ..manifest import ExportManifest
+from .target import OnnxExportTarget
+from .targets import OnnxFileTarget, TritonRepositoryTarget
 
 if TYPE_CHECKING:
-    from .exporter import GraphExporter
+    from .checkpoint_exporter import OnnxCheckpointExporter
 
 
 @dataclass(frozen=True, kw_only=True)
-class GraphExportSettings:
+class OnnxExportSettings:
     """
-    How a checkpoint is exported, the same for every task package; what is exported is the task's own settings.
+    How a checkpoint is exported to ONNX, the same for every task package; what is exported is the task's own settings.
 
     Attributes
     ----------
@@ -28,10 +27,10 @@ class GraphExportSettings:
         Prefix of the Triton model names, ``<prefix>_<role>``, which must be unique on one server. None takes the last
         component of the name or path of the exported weights, without the suffix of a local file.
     triton_model : TritonModelConfig
-        Serving options of the Triton models. Graphs whose first axis is not a batch of requests always get
+        Serving options of the Triton models. Models whose first axis is not a batch of requests always get
         ``max_batch_size`` 0.
     opset_version : int
-        ONNX operator set the graphs target.
+        ONNX operator set the models target.
 
     Raises
     ------
@@ -46,13 +45,13 @@ class GraphExportSettings:
 
     def __post_init__(self) -> None:
         if self.runtime is RuntimeKind.PYTORCH:
-            raise ValueError(f"graphs are exported for ONNX Runtime or Triton. got {self.runtime}")
+            raise ValueError(f"models are exported for ONNX Runtime or Triton. got {self.runtime}")
         if self.triton_model_name_prefix is not None and not self.triton_model_name_prefix.strip():
             raise ValueError("triton_model_name_prefix must not be blank.")
 
-    def target(self, directory: Path, source_weights: str) -> GraphExportTarget:
+    def target(self, directory: Path, source_weights: str) -> OnnxExportTarget:
         """
-        Place the graphs of one export.
+        Place the models of one export.
 
         Parameters
         ----------
@@ -63,8 +62,8 @@ class GraphExportSettings:
 
         Returns
         -------
-        GraphExportTarget
-            Target choosing the file or Triton model of every graph.
+        OnnxExportTarget
+            Target choosing the file or Triton name of every model.
         """
         if self.runtime is RuntimeKind.ONNX:
             return OnnxFileTarget(directory)
@@ -76,7 +75,7 @@ class GraphExportSettings:
             self.triton_model,
         )
 
-    def exporter(self, directory: Path, source_weights: str) -> GraphExporter:
+    def exporter(self, directory: Path, source_weights: str) -> OnnxCheckpointExporter:
         """
         Start the export of one checkpoint.
 
@@ -89,15 +88,17 @@ class GraphExportSettings:
 
         Returns
         -------
-        GraphExporter
-            Exporter writing every graph where ``target`` places it.
+        OnnxCheckpointExporter
+            Exporter writing every model where ``target`` places it.
         """
         # Imported here because exporting needs torch, which settings do not.
-        from ..runtimes.onnx.exporter import OnnxExporter
-        from .exporter import GraphExporter
+        from .checkpoint_exporter import OnnxCheckpointExporter
+        from .exporter import OnnxExporter
 
         directory.mkdir(parents=True, exist_ok=True)
-        return GraphExporter(self.target(directory, source_weights), OnnxExporter(self.opset_version))
+        return OnnxCheckpointExporter(
+            directory, self.target(directory, source_weights), OnnxExporter(self.opset_version)
+        )
 
     @staticmethod
     def _default_prefix(source_weights: str) -> str:

@@ -11,7 +11,7 @@ class CudaArenaExtendStrategy(StrEnum):
         Grow in powers of two (``kNextPowerOfTwo``); the ONNX Runtime default, with the fewest allocations.
     SAME_AS_REQUESTED : str
         Grow by exactly the requested size (``kSameAsRequested``); reserves less memory, which suits a
-        ``memory_limit_bytes`` close to what the graph needs.
+        ``memory_limit_bytes`` close to what the model needs.
     """
 
     NEXT_POWER_OF_TWO = "next_power_of_two"

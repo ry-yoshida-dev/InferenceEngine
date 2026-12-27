@@ -5,16 +5,16 @@ from typing import ClassVar
 @dataclass(frozen=True, kw_only=True)
 class TensorRTOptions:
     """
-    Options of the ONNX Runtime TensorRT execution provider, which compiles the graph into a TensorRT engine.
+    Options of the ONNX Runtime TensorRT execution provider, which compiles the model into a TensorRT engine.
 
     Each field maps to the provider options of ONNX Runtime 1.32 named in its description. The engine is built when a
-    session is opened, which can take minutes for large graphs, so ``engine_cache_directory`` matters most in
+    session is opened, which can take minutes for large models, so ``engine_cache_directory`` matters most in
     production.
 
-    Exported graphs take and return float32, as ``RuntimeSettings.precision`` requires; ``is_fp16_enabled`` and
+    Exported models take and return float32, as ``RuntimeSettings.precision`` requires; ``is_fp16_enabled`` and
     ``is_bf16_enabled`` only let TensorRT pick reduced-precision kernels inside the engine. TensorRT 11 removed these
     flags: ONNX Runtime built against it ignores them with a warning and keeps every layer in the precision of the
-    graph.
+    model.
 
     Attributes
     ----------
@@ -27,10 +27,10 @@ class TensorRTOptions:
     engine_cache_directory : str | None
         Directory built engines are saved to and loaded from (``trt_engine_cache_enable``, ``trt_engine_cache_path``);
         None builds the engine anew for every session. ONNX Runtime does not check a cached engine against changes
-        of the graph, the GPU or the TensorRT and ONNX Runtime versions; clear the directory after any of them.
+        of the model, the GPU or the TensorRT and ONNX Runtime versions; clear the directory after any of them.
     timing_cache_directory : str | None
         Directory of the TensorRT timing cache (``trt_timing_cache_enable``, ``trt_timing_cache_path``), the measured
-        speed of every kernel tried, which shortens later builds of any graph on the same GPU model; None measures
+        speed of every kernel tried, which shortens later builds of any model on the same GPU model; None measures
         every build anew.
     max_workspace_bytes : int | None
         Most device memory TensorRT may use as scratch space for a layer (``trt_max_workspace_size``); None keeps the

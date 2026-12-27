@@ -1,5 +1,31 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `OnnxCheckpointExporter.export_checkpoint`: exports every model of a checkpoint and saves what goes with them and the manifest. A task package describes the checkpoint as an `OnnxCheckpointSource`, whose models are `OnnxModelSource`s, instead of writing these steps itself.
+- `ExportManifest.check_runtime`: refuses to load an export with another runtime than it was made for.
+
+### Changed
+
+- What was called a graph is called a model, and the names of the export say ONNX. The former names still work and will be removed once every task package has moved:
+
+| Before | After |
+| ------ | ----- |
+| `GraphExportSettings` | `OnnxExportSettings` |
+| `GraphExporter` | `OnnxCheckpointExporter` |
+| `GraphExporter.export(role, module, ...)` | `OnnxCheckpointExporter.export_model(role, OnnxModelSource(...))` |
+| `GraphExportTarget`, `GraphDestination` | `OnnxExportTarget`, `OnnxDestination` |
+| `GraphRuntime` | `ModelRuntime` |
+| `TorchGraphRuntime`, `OnnxGraphRuntime`, `TritonGraphRuntime` | `TorchModelRuntime`, `OnnxModelRuntime`, `TritonModelRuntime` |
+| `RuntimeSettings.open_graph` | `RuntimeSettings.open_model` |
+| `ExportManifest.recorded_graphs` | `ExportManifest.recorded_models` |
+
+- **Breaking for deep imports:** `graph_exports/` is `export/`, with one folder per format: everything specific to the export to ONNX, `OnnxExporter` included, is in `export/onnx/`. The modules `graph_runtime` are `model_runtime`. Names imported from `inference_engine` itself are unchanged.
+- **Breaking:** the constructor of `OnnxCheckpointExporter` takes the export directory first. `OnnxExportSettings.exporter` creates it as before.
+- Error messages say model instead of graph.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added

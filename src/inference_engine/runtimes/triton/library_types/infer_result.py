@@ -5,7 +5,7 @@ from ....array_types import Array
 
 class TritonInferResult(Protocol):
     """
-    Response to an inference request, as far as ``TritonGraphRuntime`` reads it.
+    Response to an inference request, as far as ``TritonModelRuntime`` reads it.
 
     ``tritonclient`` ships no type information, so its objects are viewed through this protocol.
     """
