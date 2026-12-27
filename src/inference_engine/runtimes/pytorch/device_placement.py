@@ -1,15 +1,15 @@
 import torch
 
 from ...options import Device, Precision
-from ...tensors import HostUpload
+from ...tensors import HostUploader
 
 
-class TorchRuntime:
+class TorchDevicePlacement:
     """
-    Runs PyTorch models on a requested device and precision.
+    Places PyTorch models and their inputs on a requested device and precision.
 
-    Models backed by PyTorch hold one; a model backed by another runtime (ONNX Runtime, TensorRT, Triton) would hold
-    that runtime instead.
+    Models backed by PyTorch hold one; models backed by ONNX Runtime, TensorRT or Triton place their inputs
+    themselves.
     """
 
     def __init__(self, device: Device, precision: Precision) -> None:
@@ -74,7 +74,7 @@ class TorchRuntime:
 
     def prepare_model(self, model: torch.nn.Module) -> None:
         """
-        Put a model in evaluation mode on the runtime device and dtype.
+        Put a model in evaluation mode on the resolved device and dtype.
 
         Parameters
         ----------
@@ -86,7 +86,7 @@ class TorchRuntime:
 
     def to_model_input(self, values: torch.Tensor) -> torch.Tensor:
         """
-        Move floating-point model inputs (pixels, coordinates, mask logits) to the runtime device and dtype, without
+        Move floating-point model inputs (pixels, coordinates, mask logits) to the resolved device and dtype, without
         waiting for the device.
 
         Parameters
@@ -99,11 +99,11 @@ class TorchRuntime:
         torch.Tensor
             Input ready for the model.
         """
-        return HostUpload.move(values, self._device, self._dtype)
+        return HostUploader.move(values, self._device, self._dtype)
 
     def to_device(self, values: torch.Tensor) -> torch.Tensor:
         """
-        Move non-floating-point model inputs (token ids, labels, attention masks) to the runtime device, without
+        Move non-floating-point model inputs (token ids, labels, attention masks) to the resolved device, without
         waiting for it.
 
         Parameters
@@ -114,9 +114,9 @@ class TorchRuntime:
         Returns
         -------
         torch.Tensor
-            Input on the runtime device.
+            Input on the resolved device.
         """
-        return HostUpload.move(values, self._device)
+        return HostUploader.move(values, self._device)
 
     @staticmethod
     def _resolve_dtype(precision: Precision) -> torch.dtype:

@@ -8,7 +8,7 @@ class RuntimeKind(StrEnum):
     Attributes
     ----------
     PYTORCH : str
-        The original PyTorch model, run in-process by ``TorchRuntime``.
+        The original PyTorch model, run in-process by ``TorchModelRuntime``.
     ONNX : str
         A model exported to ONNX, run in-process by ONNX Runtime through ``OnnxModelRuntime``.
     TRITON : str

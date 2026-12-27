@@ -8,14 +8,14 @@ Everything specific to PyTorch: placing models and inputs on a device and precis
 
 | Component | Description |
 | --------- | ----------- |
-| [device_placement.py](./device_placement.py) | `TorchRuntime`: resolves `Device` to a `torch.device`, maps `Precision` to a dtype, and prepares models and inputs. |
-| [model_runtime.py](./model_runtime.py) | `TorchModelRuntime`: a PyTorch module taking keyword tensors, on the device and precision of a `TorchRuntime`; `run_tensors` keeps them on that device. |
+| [device_placement.py](./device_placement.py) | `TorchDevicePlacement`: resolves `Device` to a `torch.device`, maps `Precision` to a dtype, and prepares models and inputs. |
+| [model_runtime.py](./model_runtime.py) | `TorchModelRuntime`: a PyTorch module taking keyword tensors, on the device and precision of a `TorchDevicePlacement`; `run_tensors` keeps them on that device. |
 
 ## Examples
 
 ```python
-runtime = TorchRuntime(Device.AUTO, Precision.BFLOAT16)
-runtime.prepare_model(model)
-pixel_values = runtime.to_model_input(pixel_values)
-input_ids = runtime.to_device(input_ids)
+placement = TorchDevicePlacement(Device.AUTO, Precision.BFLOAT16)
+placement.prepare_model(model)
+pixel_values = placement.to_model_input(pixel_values)
+input_ids = placement.to_device(input_ids)
 ```

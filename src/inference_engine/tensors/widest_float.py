@@ -8,7 +8,7 @@ class WidestFloat:
     Widest floating-point type a device computes in, for values that must keep their precision.
 
     Geometry such as pixel coordinates is computed in ``float64``, as NumPy does, except on Apple MPS devices, which
-    have no ``float64``. The weights and inputs of a model take ``TorchRuntime.dtype`` instead.
+    have no ``float64``. The weights and inputs of a model take ``TorchDevicePlacement.dtype`` instead.
     """
 
     @staticmethod

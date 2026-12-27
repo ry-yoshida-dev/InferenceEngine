@@ -41,9 +41,9 @@ if TYPE_CHECKING:
     from .export.onnx.model_source import OnnxModelSource
     from .runtimes.model_runtime import ModelRuntime
     from .runtimes.onnx.model_runtime import OnnxModelRuntime
-    from .runtimes.pytorch import TorchModelRuntime, TorchRuntime
+    from .runtimes.pytorch import TorchDevicePlacement, TorchModelRuntime
     from .runtimes.triton.model_runtime import TritonModelRuntime
-    from .tensors import DeviceConstant, HostDownload, HostUpload, TensorRowGroups, WidestFloat
+    from .tensors import DeviceConstant, HostDownloader, HostUploader, TensorRowGroups, WidestFloat
 
     # Former names, kept until every task package has moved to the new ones.
     GraphDestination = OnnxDestination
@@ -57,8 +57,8 @@ if TYPE_CHECKING:
 else:
     _LAZY_MODULES: dict[str, str] = {
         "DeviceConstant": ".tensors",
-        "HostDownload": ".tensors",
-        "HostUpload": ".tensors",
+        "HostDownloader": ".tensors",
+        "HostUploader": ".tensors",
         "ModelRuntime": ".runtimes.model_runtime",
         "OnnxCheckpointExporter": ".export.onnx.checkpoint_exporter",
         "OnnxCheckpointSource": ".export.onnx.checkpoint_source",
@@ -70,7 +70,7 @@ else:
         "OnnxModelSource": ".export.onnx.model_source",
         "TensorRowGroups": ".tensors",
         "TorchModelRuntime": ".runtimes.pytorch",
-        "TorchRuntime": ".runtimes.pytorch",
+        "TorchDevicePlacement": ".runtimes.pytorch",
         "TritonModelRuntime": ".runtimes.triton.model_runtime",
         "WidestFloat": ".tensors",
     }
@@ -111,8 +111,8 @@ __all__ = [
     "GraphExportTarget",
     "GraphExporter",
     "GraphRuntime",
-    "HostDownload",
-    "HostUpload",
+    "HostDownloader",
+    "HostUploader",
     "ModelRuntime",
     "OnnxAccelerator",
     "OnnxCheckpointExporter",
@@ -132,9 +132,9 @@ __all__ = [
     "RuntimeSettings",
     "TensorRTOptions",
     "TensorRowGroups",
+    "TorchDevicePlacement",
     "TorchGraphRuntime",
     "TorchModelRuntime",
-    "TorchRuntime",
     "TritonGraphRuntime",
     "TritonInstanceKind",
     "TritonModelConfig",
