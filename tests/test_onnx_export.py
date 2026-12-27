@@ -170,6 +170,11 @@ def test_only_checkpoints_are_exported_and_only_for_exported_runtimes() -> None:
     RuntimeSettings().check_exportable()
     with pytest.raises(ValueError, match="from a checkpoint"):
         RuntimeSettings(runtime=RuntimeKind.TRITON).check_exportable()
+
+
+def test_refuses_a_batch_size_that_is_not_positive() -> None:
+    with pytest.raises(ValueError, match="batch_size"):
+        RuntimeSettings(batch_size=0)
     with pytest.raises(ValueError, match="ONNX Runtime or Triton"):
         OnnxExportSettings(runtime=RuntimeKind.PYTORCH)
     with pytest.raises(ValueError, match="triton_model_name_prefix"):

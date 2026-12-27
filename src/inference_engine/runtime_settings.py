@@ -13,11 +13,11 @@ if TYPE_CHECKING:
 @dataclass(frozen=True, kw_only=True)
 class RuntimeSettings:
     """
-    Where and by which framework a task model runs, the fields every task's settings share.
+    How a task model runs, whatever the model: device, precision, batch size and framework.
 
-    Task settings inherit these fields, so a configuration switches between PyTorch, ONNX Runtime and Triton without
-    changing anything else, and every task validates them alike. The runtime-specific fields are ignored by the
-    other runtimes.
+    Task settings hold these in a section of their own, so one section serves every model, and a configuration switches
+    between PyTorch, ONNX Runtime and Triton without changing anything else. The runtime-specific fields are ignored by
+    the other runtimes.
 
     Attributes
     ----------
@@ -27,6 +27,8 @@ class RuntimeSettings:
         Precision of the model weights and inputs; ``float16`` is GPU only. Exported models take and return
         ``float32``, so ``ONNX`` and ``TRITON`` need ``float32``: TensorRT computes in reduced precision inside its
         engine with ``onnx_runtime.tensorrt``, and a Triton model with ``TritonModelConfig.tensorrt_precision``.
+    batch_size : int
+        Most inputs per forward pass, for tasks that run batches of independent inputs.
     runtime : RuntimeKind
         Framework running the model: ``PYTORCH`` loads the checkpoint, ``ONNX`` the exported models in ONNX Runtime,
         ``TRITON`` calls the exported models served by a Triton Inference Server.
@@ -42,18 +44,22 @@ class RuntimeSettings:
     Raises
     ------
     ValueError
-        If ``runtime`` is ``ONNX`` or ``TRITON`` with a precision other than ``float32``, ``runtime`` is ``ONNX``
-        with an accelerator that cannot run on ``device``, or ``triton_url`` is blank.
+        If ``batch_size`` is not positive, ``runtime`` is ``ONNX`` or ``TRITON`` with a precision other than
+        ``float32``, ``runtime`` is ``ONNX`` with an accelerator that cannot run on ``device``, or ``triton_url`` is
+        blank.
     """
 
     device: Device = Device.AUTO
     precision: Precision = Precision.FLOAT32
+    batch_size: int = 16
     runtime: RuntimeKind = RuntimeKind.PYTORCH
     onnx_runtime: OnnxRuntimeOptions = field(default_factory=OnnxRuntimeOptions)
     triton_url: str = "localhost:8000"
     triton_protocol: TritonProtocol = TritonProtocol.HTTP
 
     def __post_init__(self) -> None:
+        if self.batch_size <= 0:
+            raise ValueError(f"batch_size must be positive. got {self.batch_size}")
         if self.runtime is not RuntimeKind.PYTORCH and self.precision is not Precision.FLOAT32:
             raise ValueError(
                 f"exported models take and return float32, so runtime {self.runtime} needs precision float32. got "
