@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.2.0] - Unreleased
+## [0.2.0] - 2026-12-27
 
 ### Added
 
@@ -22,6 +22,7 @@
 - `TorchRuntime.to_model_input` takes `float64` host tensors on MPS, converting them before the upload.
 - `TorchGraphRuntime.run` takes read-only arrays without a warning, and passes a zero-dimensional array on as such.
 - A manifest holding a value that belongs to no field is a `ValueError`; it was ignored.
+- `OnnxExporter.export` raises a `ValueError` when the module turns an axis of `dynamic_axes` into a constant; it wrote a graph that failed on every other size.
 - **Breaking for deep imports:** the folders are grouped by framework into `runtimes/onnx/`, `runtimes/triton/` and `runtimes/pytorch/`. Names imported from `inference_engine` itself are unchanged.
 - `dataclass-initializer` and `array-utility` are dependencies.
 

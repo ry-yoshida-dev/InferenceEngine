@@ -60,7 +60,8 @@ class OnnxExporter:
         ------
         ValueError
             If ``path`` is not an ``.onnx`` file, ``dynamic_axes`` names an unknown input or axis, or an example size
-            on a dynamic axis is below 2, which the exporter would fix as a constant.
+            on a dynamic axis is below 2, which the exporter would fix as a constant, or the module itself fixes a
+            dynamic axis, e.g. with ``int(images.shape[2])``; nothing is written then.
         ModuleNotFoundError
             If ``onnx`` or ``onnxscript`` is not installed.
         """
@@ -91,15 +92,33 @@ class OnnxExporter:
             else None
             for name in example_inputs
         }
-        path.parent.mkdir(parents=True, exist_ok=True)
-        torch.onnx.export(
+        program: torch.onnx.ONNXProgram | None = torch.onnx.export(
             module.eval(),
             kwargs=dict(example_inputs),
-            f=path,
             input_names=list(example_inputs),
             output_names=list(output_names),
             opset_version=self.opset_version,
             dynamo=True,
-            external_data=True,
             dynamic_shapes=dynamic_shapes,
         )
+        if program is None:
+            raise RuntimeError("PyTorch returned no ONNX program.")
+        self._require_dynamic_axes(program, dynamic_axes)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        program.save(path, external_data=True)
+
+    @staticmethod
+    def _require_dynamic_axes(program: torch.onnx.ONNXProgram, dynamic_axes: Mapping[str, Mapping[int, str]]) -> None:
+        # PyTorch reports success when tracing turned a dynamic axis into the size of the example.
+        fixed: list[str] = [
+            f"{graph_input.name}[{axis}] ({axis_name}) to {graph_input.shape[axis]}"
+            for graph_input in program.model.graph.inputs
+            if graph_input.name is not None and graph_input.shape is not None
+            for axis, axis_name in dynamic_axes.get(graph_input.name, {}).items()
+            if isinstance(graph_input.shape[axis], int)
+        ]
+        if fixed:
+            raise ValueError(
+                f"the module fixes axes that must stay dynamic: {', '.join(fixed)}. Its forward turns these sizes into "
+                + "constants, e.g. with int() or len()."
+            )
