@@ -172,3 +172,11 @@ def test_export_settings_build_from_a_configuration() -> None:
     section: DictConfig = OmegaConf.create({"runtime": "triton", "triton_model": {"max_batch_size": 4}})
     settings: GraphExportSettings = DataclassInitializer.build(GraphExportSettings, section)
     assert settings.triton_model == TritonModelConfig(max_batch_size=4)
+
+
+def test_default_triton_names_drop_the_suffix_of_local_files_only(tmp_path: Path) -> None:
+    weights: Path = tmp_path / "best.epoch.pth"
+    weights.touch()
+    settings: GraphExportSettings = GraphExportSettings(runtime=RuntimeKind.TRITON)
+    assert settings.target(tmp_path, str(weights)).destination("lifter").name == "best.epoch_lifter"
+    assert settings.target(tmp_path, "org/model-1.5").destination("lifter").name == "model-1.5_lifter"
