@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
 ### Changed
 
 - **Breaking:** classes named after an action or a value are named after what they do. The old names are gone:

@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-20T23:47:49.249774Z"
+exclude-newer = "2026-12-20T23:47:54.030419Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -825,7 +825,7 @@ wheels = [
 
 [[package]]
 name = "inference-engine"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "array-utility" },
