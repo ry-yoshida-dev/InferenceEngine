@@ -39,6 +39,11 @@ class Scorer(torch.nn.Module):
         return projected, projected + self.embedding(token_ids)
 
 
+class SizeFixingUpscaler(torch.nn.Module):
+    def forward(self, images: torch.Tensor) -> torch.Tensor:
+        return torch.nn.functional.interpolate(images, size=(int(images.shape[2]) * 2, 16))
+
+
 def build_scorer() -> Scorer:
     torch.manual_seed(0)
     return Scorer().eval()
@@ -297,3 +302,16 @@ def test_tritonclient_offers_what_the_triton_graph_calls(protocol: TritonProtoco
     assert ("as_json" in metadata_parameters) is (protocol is TritonProtocol.GRPC)
     module.InferInput("features", [2, 3], "FP32").set_data_from_numpy(np.zeros((2, 3), dtype=np.float32))
     module.InferRequestedOutput("scores")
+
+
+def test_export_refuses_a_module_that_fixes_a_dynamic_axis(tmp_path: Path) -> None:
+    path: Path = tmp_path / "graphs" / "upscaler.onnx"
+    with pytest.raises(ValueError, match=r"images\[2\] \(height\) to 8"):
+        OnnxExporter().export(
+            SizeFixingUpscaler(),
+            {"images": torch.rand(2, 3, 8, 8)},
+            ("upscaled",),
+            {"images": {0: "batch", 2: "height"}},
+            path,
+        )
+    assert not path.parent.exists()
