@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `RuntimeSettings.batch_size`, 16 by default. Task settings are to hold `RuntimeSettings` in an `execution` section instead of inheriting it; inheriting still works until every task package has moved.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added
