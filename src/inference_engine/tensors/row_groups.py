@@ -346,7 +346,7 @@ class TensorRowGroups:
         ValueError
             If the offsets do not rise from 0 to ``row_count`` without decreasing.
         """
-        groups: RowGroups = RowGroups(self.offsets.cpu().numpy())
+        groups: RowGroups = RowGroups(self.offsets.to(Device.CPU, copy=True).numpy())
         if groups.row_count != self.row_count:
             raise ValueError(f"offsets must end at {self.row_count}. got {groups.row_count}")
         return groups
