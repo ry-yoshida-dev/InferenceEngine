@@ -390,3 +390,21 @@ def test_triton_refuses_fractions_for_integer_inputs(monkeypatch: pytest.MonkeyP
     model: TritonModelRuntime = TritonModelRuntime("localhost:8000", "scorer")
     with pytest.raises(TypeError, match="'token_ids' takes int64"):
         model.run({"features": np.zeros((2, 3)), "token_ids": np.array([0.5, 1.5])})
+
+
+def test_run_tensors_does_not_copy_inputs_that_are_on_the_cpu(
+    monkeypatch: pytest.MonkeyPatch, triton_repository: Path
+) -> None:
+    serve(monkeypatch, triton_repository, TritonProtocol.HTTP)
+    model: TritonModelRuntime = TritonModelRuntime("localhost:8000", "scorer")
+    features: torch.Tensor = torch.zeros(2, 3)
+    sent: list[Array] = []
+    send: Callable[[InProcessInferInput, Array], InProcessInferInput] = InProcessInferInput.set_data_from_numpy
+
+    def record(request: InProcessInferInput, values: Array) -> InProcessInferInput:
+        sent.append(values)
+        return send(request, values)
+
+    monkeypatch.setattr(InProcessInferInput, "set_data_from_numpy", record)
+    model.run_tensors({"features": features, "token_ids": torch.tensor([1, 2])})
+    assert np.shares_memory(sent[0], features.numpy())

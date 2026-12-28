@@ -285,3 +285,17 @@ def test_shapes_the_model_does_not_take_are_explained(tmp_path: Path) -> None:
         model.run_tensors({"values": torch.ones(4, 5)})
     with pytest.raises(ValueError, match=r"got \[5\]$"):
         model.run({"values": np.ones(5)})
+
+
+def test_imaginary_parts_are_not_dropped(model_path: Path) -> None:
+    model: OnnxModelRuntime = cpu_model(model_path)
+    features: torch.Tensor = torch.zeros(2, 3)
+    ids: torch.Tensor = torch.tensor([1, 0])
+    for name, inputs in (
+        ("features", {"features": features + 1j, "ids": ids}),
+        ("ids", {"features": features, "ids": ids + 1j}),
+    ):
+        with pytest.raises(TypeError, match=f"'{name}' takes .* got torch.complex64"):
+            model.run_tensors(inputs)
+        with pytest.raises(TypeError, match=f"'{name}' takes .* got complex64"):
+            model.run({key: tensor.numpy() for key, tensor in inputs.items()})

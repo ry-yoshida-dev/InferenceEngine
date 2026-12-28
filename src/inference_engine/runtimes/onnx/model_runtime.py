@@ -277,7 +277,7 @@ class OnnxModelRuntime(ModelRuntime):
             If the installed ONNX Runtime cannot export outputs through DLPack, or the session computes on CUDA but the
             installed PyTorch has no CUDA.
         TypeError
-            If floating-point values are given for an input the model declares as integers.
+            If complex values are given, or floating-point values for an input the model declares as integers.
         """
         checked: dict[str, torch.Tensor] = self._checked(inputs)
         if not self._is_dlpack_supported:
@@ -294,10 +294,7 @@ class OnnxModelRuntime(ModelRuntime):
     def _run_bound(self, inputs: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         device: torch.device = self._tensor_device
         for name, tensor in inputs.items():
-            if tensor.is_floating_point() and issubclass(self._input_types[name], np.integer):
-                raise TypeError(
-                    f"the model input {name!r} takes {self._input_types[name].__name__}. got {tensor.dtype}"
-                )
+            self._check_type(name, tensor, self._input_types[name])
             self._check_shape(name, tuple(tensor.shape))
         # The bound tensors must stay referenced until the run ends, since ONNX Runtime reads their memory.
         tensors: dict[str, torch.Tensor] = {
@@ -324,7 +321,8 @@ class OnnxModelRuntime(ModelRuntime):
                 name: torch.from_numpy(np.require(values, requirements=["C", "W"])) for name, values in inputs.items()
             }
             outputs: dict[str, torch.Tensor] = self._fixed_batch.run(tensors, self._run_bound)
-            return {name: self.to_array(value) for name, value in outputs.items()}
+            # These are the outputs ONNX Runtime allocated on the CPU, which nobody else holds.
+            return {name: value.numpy() for name, value in outputs.items()}
         feed: dict[str, Array] = {
             name: self._converted(name, values, self._input_types[name]) for name, values in inputs.items()
         }

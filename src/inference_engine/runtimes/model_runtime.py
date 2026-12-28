@@ -74,7 +74,7 @@ class ModelRuntime(ABC):
         ValueError
             If an input is missing or not taken by the model, or has a shape an ONNX model does not take.
         TypeError
-            If floating-point values are given for an input an exported model declares as integers.
+            If an exported model is given complex values, or floating-point values for an input it declares as integers.
         """
         return self._run(self._checked(inputs))
 
@@ -108,9 +108,12 @@ class ModelRuntime(ABC):
         ValueError
             If an input is missing or not taken by the model, or has a shape an ONNX model does not take.
         TypeError
-            If floating-point values are given for an input an exported model declares as integers.
+            If an exported model is given complex values, or floating-point values for an input it declares as integers.
         """
-        arrays: dict[str, Array] = {name: self.to_array(tensor) for name, tensor in self._checked(inputs).items()}
+        # The inputs are only read, so those on the CPU are not copied.
+        arrays: dict[str, Array] = {
+            name: self._host_array(tensor, is_copied=False) for name, tensor in self._checked(inputs).items()
+        }
         return {name: torch.from_numpy(values) for name, values in self._run(arrays).items()}
 
     @staticmethod
@@ -128,8 +131,7 @@ class ModelRuntime(ABC):
         Array
             Values on the CPU, sharing no memory with the tensor.
         """
-        dtype: torch.dtype = torch.float32 if tensor.dtype == torch.bfloat16 else tensor.dtype
-        return tensor.detach().to(device=Device.CPU, dtype=dtype, copy=True).numpy()
+        return ModelRuntime._host_array(tensor, is_copied=True)
 
     def select_inputs[ValueT](self, features: Mapping[str, ValueT]) -> dict[str, ValueT]:
         """
@@ -156,10 +158,25 @@ class ModelRuntime(ABC):
         return {name: features[name] for name in self.input_names}
 
     @staticmethod
-    def _converted(name: str, values: Array, element_type: type[np.generic]) -> Array:
-        # Converting would cut off fractions and turn NaN into a number without a word.
-        if np.dtype(element_type).kind in "iu" and values.dtype.kind in "fc":
+    def _host_array(tensor: torch.Tensor, *, is_copied: bool) -> Array:
+        dtype: torch.dtype = torch.float32 if tensor.dtype == torch.bfloat16 else tensor.dtype
+        return tensor.detach().to(device=Device.CPU, dtype=dtype, copy=is_copied).numpy()
+
+    @staticmethod
+    def _check_type(name: str, values: Array | torch.Tensor, element_type: type[np.generic]) -> None:
+        is_complex: bool
+        is_floating: bool
+        if isinstance(values, torch.Tensor):
+            is_complex, is_floating = values.is_complex(), values.is_floating_point()
+        else:
+            is_complex, is_floating = values.dtype.kind == "c", values.dtype.kind == "f"
+        # Converting would drop imaginary parts, cut off fractions and turn NaN into a number without a word.
+        if is_complex or (is_floating and issubclass(element_type, np.integer)):
             raise TypeError(f"the model input {name!r} takes {element_type.__name__}. got {values.dtype}")
+
+    @staticmethod
+    def _converted(name: str, values: Array, element_type: type[np.generic]) -> Array:
+        ModelRuntime._check_type(name, values, element_type)
         return np.asarray(values, dtype=element_type, order="C")
 
     def _checked[ValueT](self, inputs: Mapping[str, ValueT]) -> dict[str, ValueT]:
