@@ -1,3 +1,4 @@
+from importlib import import_module
 from pathlib import Path
 
 import numpy as np
@@ -174,3 +175,113 @@ def test_tensorrt_session_keeps_tensors_on_the_gpu(monkeypatch: pytest.MonkeyPat
         OnnxModelRuntime(model_path, Device.CUDA, OnnxRuntimeOptions(accelerator=OnnxAccelerator.TENSORRT)),
         monkeypatch,
     )
+
+
+def saved(path: Path, node: onnx.NodeProto, inputs: list[tuple[str, int, list[int | str]]], output_type: int) -> Path:
+    graph: onnx.GraphProto = helper.make_graph(
+        [node],
+        "node",
+        [helper.make_tensor_value_info(name, kind, shape) for name, kind, shape in inputs],
+        [helper.make_tensor_value_info(node.output[0], output_type, None)],
+    )
+    onnx.save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)]), path)
+    return path
+
+
+def test_a_scalar_input_stays_a_scalar(tmp_path: Path) -> None:
+    node: onnx.NodeProto = helper.make_node("Gather", ["rows", "index"], ["row"], axis=0)
+    path: Path = saved(
+        tmp_path / "row.onnx",
+        node,
+        [("rows", TensorProto.FLOAT, ["count", 2]), ("index", TensorProto.INT64, [])],
+        TensorProto.FLOAT,
+    )
+    rows: Array = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float32)
+    outputs: dict[str, Array] = cpu_model(path).run({"rows": rows, "index": np.array(1)})
+    assert outputs["row"].tolist() == [3.0, 4.0]
+
+
+@pytest.mark.parametrize("element_type", [np.int16, np.uint16, np.uint32, np.uint64])
+def test_every_integer_type_is_run(tmp_path: Path, element_type: type[np.generic]) -> None:
+    kind: int = helper.np_dtype_to_tensor_dtype(np.dtype(element_type))
+    path: Path = saved(
+        tmp_path / "same.onnx", helper.make_node("Identity", ["ids"], ["same"]), [("ids", kind, ["count"])], kind
+    )
+    model: OnnxModelRuntime = cpu_model(path)
+    assert model.run({"ids": np.array([1, 2])})["same"].dtype == element_type
+    assert model.run_tensors({"ids": torch.tensor([1, 2])})["same"].tolist() == [1, 2]
+
+
+def test_fractions_are_not_cut_off_for_an_integer_input(model_path: Path) -> None:
+    model: OnnxModelRuntime = cpu_model(model_path)
+    with pytest.raises(TypeError, match=r"'ids' takes int64\. got float64"):
+        model.run({"features": np.zeros((2, 3)), "ids": np.array([0.9, np.nan])})
+    with pytest.raises(TypeError, match=r"'ids' takes int64. got torch\.float32"):
+        model.run_tensors({"features": torch.zeros(2, 3), "ids": torch.tensor([0.9, 1.7])})
+
+
+def test_a_provider_failing_during_a_run_is_not_replaced_by_the_cpu(
+    monkeypatch: pytest.MonkeyPatch, model_path: Path
+) -> None:
+    failure: type[Exception] = import_module("onnxruntime.capi.onnxruntime_pybind11_state").EPFail
+    model: OnnxModelRuntime = cpu_model(model_path)
+
+    class FailingSession:
+        def is_webgpu_graph_capture_enabled(self) -> bool:
+            return False
+
+        def run(self, *_: object) -> list[Array]:
+            raise failure("the provider failed")
+
+    monkeypatch.setattr(vars(model)["_session"], "_sess", FailingSession())
+    with pytest.raises(failure):
+        model.run({"features": np.zeros((1, 3)), "ids": np.zeros(1, dtype=np.int64)})
+
+
+@pytest.mark.parametrize("content", [b"xx", b"", b"version https://git-lfs.github.com/spec/v1"])
+def test_a_file_that_is_no_model_is_named(tmp_path: Path, content: bytes) -> None:
+    path: Path = tmp_path / "bad.onnx"
+    path.write_bytes(content)
+    with pytest.raises(ValueError, match=r"bad\.onnx is not an ONNX model") as raised:
+        cpu_model(path)
+    assert raised.value.__cause__ is not None
+
+
+def test_missing_external_weights_are_a_runtime_error(tmp_path: Path) -> None:
+    path: Path = tmp_path / "scale.onnx"
+    weights: onnx.TensorProto = onnx.numpy_helper.from_array(np.ones((1, 3000), dtype=np.float32), "weights")
+    graph: onnx.GraphProto = helper.make_graph(
+        [helper.make_node("Mul", ["values", "weights"], ["scaled"])],
+        "scale",
+        [helper.make_tensor_value_info("values", TensorProto.FLOAT, ["batch", 3000])],
+        [helper.make_tensor_value_info("scaled", TensorProto.FLOAT, ["batch", 3000])],
+        [weights],
+    )
+    onnx.save_model(
+        helper.make_model(graph, opset_imports=[helper.make_opsetid("", 18)], ir_version=10),
+        path,
+        save_as_external_data=True,
+        location="scale.data",
+    )
+    (tmp_path / "scale.data").unlink()
+    with pytest.raises(RuntimeError, match=r"could not load .*scale\.onnx"):
+        cpu_model(path)
+
+
+def test_shapes_the_model_does_not_take_are_explained(tmp_path: Path) -> None:
+    path: Path = tmp_path / "one_row.onnx"
+    graph: onnx.GraphProto = helper.make_graph(
+        [helper.make_node("Relu", ["values"], ["positive"])],
+        "one_row",
+        [helper.make_tensor_value_info("values", TensorProto.FLOAT, [1, "width"])],
+        [helper.make_tensor_value_info("positive", TensorProto.FLOAT, [1, "width"])],
+    )
+    onnx.save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 18)], ir_version=10), path)
+    model: OnnxModelRuntime = cpu_model(path)
+    assert model.run({"values": np.ones((1, 5))})["positive"].shape == (1, 5)
+    with pytest.raises(ValueError, match=r"takes the shape \[1, 'width'\]\. got \[4, 5\].*exactly 1 rows.*batch_size"):
+        model.run({"values": np.ones((4, 5))})
+    with pytest.raises(ValueError, match="exactly 1 rows"):
+        model.run_tensors({"values": torch.ones(4, 5)})
+    with pytest.raises(ValueError, match=r"got \[5\]$"):
+        model.run({"values": np.ones(5)})

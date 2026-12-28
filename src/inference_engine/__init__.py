@@ -52,8 +52,6 @@ else:
         "ModelRuntime": ".runtimes.model_runtime",
         "OnnxCheckpointExporter": ".export.onnx.checkpoint_exporter",
         "OnnxCheckpointSource": ".export.onnx.checkpoint_source",
-        "OnnxExportSettings": ".export.onnx",
-        "OnnxExportTarget": ".export.onnx",
         "OnnxExporter": ".export.onnx.exporter",
         "OnnxModelRuntime": ".runtimes.onnx.model_runtime",
         "OnnxModelSource": ".export.onnx.model_source",

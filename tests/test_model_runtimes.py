@@ -1,8 +1,10 @@
 import inspect
 import sys
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from types import ModuleType
+from threading import get_ident
+from types import ModuleType, SimpleNamespace
 
 import numpy as np
 import pytest
@@ -315,3 +317,76 @@ def test_export_refuses_a_module_that_fixes_a_dynamic_axis(tmp_path: Path) -> No
             path,
         )
     assert not path.parent.exists()
+
+
+class SwappedInputs(torch.nn.Module):
+    def forward(self, first: torch.Tensor, second: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        return first - 2 * second, first
+
+
+def test_export_needs_a_name_for_every_output(tmp_path: Path) -> None:
+    inputs: dict[str, torch.Tensor] = {"first": torch.rand(2, 3), "second": torch.rand(2, 3)}
+    for names in (("difference",), ("difference", "first_again", "third")):
+        with pytest.raises(ValueError, match="returns 2 tensors"):
+            OnnxExporter().export(SwappedInputs(), inputs, names, {}, tmp_path / "models" / "swapped.onnx")
+    assert not (tmp_path / "models").exists()
+
+
+def test_inputs_are_named_whatever_the_order_of_the_examples(tmp_path: Path) -> None:
+    path: Path = tmp_path / "swapped.onnx"
+    inputs: dict[str, torch.Tensor] = {"second": torch.rand(2, 3), "first": torch.rand(2, 3)}
+    OnnxExporter().export(SwappedInputs(), inputs, ("difference", "same"), {}, path)
+    outputs: dict[str, Array] = OnnxModelRuntime(path, Device.CPU).run(
+        {"first": np.full((2, 3), 1.0), "second": np.full((2, 3), 10.0)}
+    )
+    assert np.all(outputs["difference"] == -19.0)
+
+
+class Anchored(torch.nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.anchors: torch.nn.Buffer = torch.nn.Buffer(torch.ones(3))
+
+    def forward(self, features: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        return features, self.anchors
+
+
+def test_outputs_of_the_module_may_be_changed_without_changing_the_module_or_the_inputs() -> None:
+    model: TorchModelRuntime = TorchModelRuntime(
+        Anchored(), TorchDevicePlacement(Device.CPU, Precision.FLOAT32), ("features",), ("features", "anchors")
+    )
+    features: Array = np.zeros(3, dtype=np.float32)
+    outputs: dict[str, Array] = model.run({"features": features})
+    for values in outputs.values():
+        values.fill(7.0)
+    assert features.tolist() == [0.0, 0.0, 0.0]
+    assert model.run({"features": features})["anchors"].tolist() == [1.0, 1.0, 1.0]
+
+
+def test_triton_outputs_are_writable_and_every_thread_has_a_client(
+    monkeypatch: pytest.MonkeyPatch, triton_repository: Path
+) -> None:
+    server: InProcessTritonServer = serve(monkeypatch, triton_repository, TritonProtocol.HTTP)
+    module: SimpleNamespace = server.client_module()
+    connected: list[int] = []
+
+    def connect(url: str) -> InProcessTritonServer:
+        connected.append(get_ident())
+        return server
+
+    module.InferenceServerClient = connect
+    monkeypatch.setitem(sys.modules, TritonProtocol.HTTP.client_module, module)
+    model: TritonModelRuntime = TritonModelRuntime("localhost:8000", "scorer")
+    with ThreadPoolExecutor(1) as executor:
+        for _ in range(2):
+            outputs: dict[str, Array] = executor.submit(model.run, example_inputs(2)).result()
+            outputs["scores"].fill(1.0)
+    model.run(example_inputs(2))
+    assert len(connected) == len(set(connected)) == 2
+
+
+def test_triton_refuses_fractions_for_integer_inputs(monkeypatch: pytest.MonkeyPatch, triton_repository: Path) -> None:
+    serve(monkeypatch, triton_repository, TritonProtocol.HTTP)
+    model: TritonModelRuntime = TritonModelRuntime("localhost:8000", "scorer")
+    with pytest.raises(TypeError, match="'token_ids' takes int64"):
+        model.run({"features": np.zeros((2, 3)), "token_ids": np.array([0.5, 1.5])})
