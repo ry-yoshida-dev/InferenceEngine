@@ -109,7 +109,8 @@ class TritonModelRuntime(ModelRuntime):
         except ImportError as error:
             raise ModuleNotFoundError(
                 f"Triton over {protocol.value} needs tritonclient[{protocol.value}]. "
-                + "Install it with: pip install 'inference-engine[triton]'",
+                + "Install it with: uv pip install 'inference-engine[triton]' "
+                + "--extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/",
                 name=protocol.client_module,
             ) from error
 

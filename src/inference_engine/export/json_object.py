@@ -8,11 +8,11 @@ from typing import ClassVar, cast, get_args, get_origin, get_type_hints
 
 
 @dataclass(frozen=True)
-class ExportManifestFile:
+class JsonObject:
     """
-    The JSON object an export directory records next to its models, from which a manifest dataclass is built.
+    A JSON object read from a file of an export directory, from which a dataclass is built.
 
-    ``ExportManifest.read`` builds the manifest of a task package from the whole object. A package recording a nested
+    ``ExportedModels.read`` builds the dataclass of a task package from the whole object. A package recording a nested
     object whose dataclass depends on another field, such as the model configuration of one of several backends, builds
     it from an instance made of that object.
 
@@ -31,28 +31,28 @@ class ExportManifestFile:
     values: Mapping[str, object]
 
     @classmethod
-    def read(cls, directory: Path, file_name: str, export_kind: str) -> "ExportManifestFile":
+    def read(cls, directory: Path, file_name: str, export_kind: str) -> "JsonObject":
         """
-        Read the manifest file of an export directory.
+        Read the record file of an export directory.
 
         Parameters
         ----------
         directory : Path
             Export directory.
         file_name : str
-            Manifest file name within ``directory``.
+            File name within ``directory``.
         export_kind : str
             What the directory should be an export of, for the error message (e.g. ``"detector"``).
 
         Returns
         -------
-        ExportManifestFile
+        JsonObject
             Recorded values.
 
         Raises
         ------
         FileNotFoundError
-            If the directory has no manifest.
+            If the directory has no record.
         TypeError
             If the file does not hold a JSON object.
         """
@@ -68,7 +68,7 @@ class ExportManifestFile:
         """
         Build a dataclass from the recorded values with ``DataclassInitializer``.
 
-        Enums are read from their values, and fields with a default may be missing, so a field added to a manifest
+        Enums are read from their values, and fields with a default may be missing, so a field added to a record
         with a default still reads earlier exports.
 
         Parameters

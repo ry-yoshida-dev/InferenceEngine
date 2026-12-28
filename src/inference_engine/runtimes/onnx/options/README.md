@@ -12,13 +12,8 @@ How ONNX Runtime runs exported models: `OnnxRuntimeOptions` holds the `OnnxAccel
 | [execution_provider.py](./execution_provider.py) | `OnnxExecutionProvider`: the ONNX Runtime providers of a derived chain (TensorRT, CUDA, Core ML, CPU). |
 | [runtime.py](./runtime.py) | `OnnxRuntimeOptions`: accelerator and per-provider options, turned into the `providers` argument of an ONNX Runtime session. |
 | [tensorrt.py](./tensorrt.py) | `TensorRTOptions`: FP16 and BF16 kernels, engine and timing caches, workspace and builder optimization level. |
-| [cuda.py](./cuda.py) | `CudaOptions`: memory limit and arena growth, cuDNN convolution search and TF32. |
-| [coreml.py](./coreml.py) | `CoreMLOptions`: compute units, model format, specialization strategy, GPU accumulation precision and model cache. |
-| [cuda_arena_extend_strategy.py](./cuda_arena_extend_strategy.py) | `CudaArenaExtendStrategy`: how the CUDA memory arena grows. |
-| [cudnn_convolution_algorithm_search.py](./cudnn_convolution_algorithm_search.py) | `CudnnConvolutionAlgorithmSearch`: how cuDNN convolution algorithms are picked. |
-| [coreml_compute_units.py](./coreml_compute_units.py) | `CoreMLComputeUnits`: hardware Core ML may run on. |
-| [coreml_model_format.py](./coreml_model_format.py) | `CoreMLModelFormat`: ML Program or Neural Network. |
-| [coreml_specialization_strategy.py](./coreml_specialization_strategy.py) | `CoreMLSpecializationStrategy`: default or fast-prediction specialization. |
+| [cuda/](./cuda/README.md) | `CudaOptions`: memory limit and arena growth, cuDNN convolution search and TF32. |
+| [coreml/](./coreml/README.md) | `CoreMLOptions`: compute units, model format, specialization strategy, GPU accumulation precision and model cache. |
 
 ## Examples
 

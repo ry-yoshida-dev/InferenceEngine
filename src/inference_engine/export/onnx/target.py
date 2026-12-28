@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
+from pathlib import Path
 
 from ...options import RuntimeKind
-from .destination import OnnxDestination
 
 
 class OnnxExportTarget(ABC):
@@ -25,9 +25,30 @@ class OnnxExportTarget(ABC):
         """
 
     @abstractmethod
-    def destination(self, role: str, *, is_batched: bool = True) -> OnnxDestination:
+    def model_name(self, role: str) -> str:
         """
-        Prepare the destination of one model.
+        Name to record of one model, by which ``RuntimeSettings.open_model`` finds it.
+
+        Parameters
+        ----------
+        role : str
+            Role of the model in the checkpoint, a non-blank directory-safe name such as ``image_encoder``.
+
+        Returns
+        -------
+        str
+            File name of the model in the export directory, or its Triton model name.
+
+        Raises
+        ------
+        ValueError
+            If ``role`` is blank or not a single path component.
+        """
+
+    @abstractmethod
+    def prepare_path(self, role: str, *, is_batched: bool = True) -> Path:
+        """
+        Prepare the place of one model.
 
         Parameters
         ----------
@@ -39,8 +60,8 @@ class OnnxExportTarget(ABC):
 
         Returns
         -------
-        OnnxDestination
-            Name to record and path to export to; its directory exists.
+        Path
+            ``.onnx`` file to export the model to; its directory exists.
 
         Raises
         ------

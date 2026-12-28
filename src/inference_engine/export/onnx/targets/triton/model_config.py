@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ...options import Precision
+from .....options import Precision
 from .instance_kind import TritonInstanceKind
 
 

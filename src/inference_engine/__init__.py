@@ -1,22 +1,22 @@
 """
 Task-independent model execution: options, runtimes, tensors on a device and exported models.
 
-Options, settings, export targets and manifests import without ``torch``; the names that need it are imported on first
-access. ONNX Runtime and ``tritonclient`` are imported only when a model is opened.
+Options, settings, export targets and records of exports import without ``torch``; the names that need it are
+imported on first access. ONNX Runtime and ``tritonclient`` are imported only when a model is opened.
 """
 
 from importlib import import_module
 from typing import TYPE_CHECKING
 
 from .array_types import Array
-from .export import ExportManifest, ExportManifestFile
+from .export import ExportedModels, JsonObject
 from .export.onnx import (
-    OnnxDestination,
     OnnxExportSettings,
     OnnxExportTarget,
-    OnnxFileTarget,
-    TritonRepositoryTarget,
+    OnnxRuntimeTarget,
+    TritonTarget,
 )
+from .export.onnx.targets.triton import TritonInstanceKind, TritonModelConfig, TritonModelRepository
 from .options import Device, Precision, RuntimeKind
 from .runtime_settings import RuntimeSettings
 from .runtimes.onnx.options import (
@@ -32,7 +32,7 @@ from .runtimes.onnx.options import (
     OnnxRuntimeOptions,
     TensorRTOptions,
 )
-from .runtimes.triton import TritonInstanceKind, TritonModelConfig, TritonModelRepository, TritonProtocol
+from .runtimes.triton import TritonProtocol
 
 if TYPE_CHECKING:
     from .export.onnx.checkpoint_exporter import OnnxCheckpointExporter
@@ -43,17 +43,7 @@ if TYPE_CHECKING:
     from .runtimes.onnx.model_runtime import OnnxModelRuntime
     from .runtimes.pytorch import TorchDevicePlacement, TorchModelRuntime
     from .runtimes.triton.model_runtime import TritonModelRuntime
-    from .tensors import DeviceConstant, HostDownloader, HostUploader, TensorRowGroups, WidestFloat
-
-    # Former names, kept until every task package has moved to the new ones.
-    GraphDestination = OnnxDestination
-    GraphExportSettings = OnnxExportSettings
-    GraphExportTarget = OnnxExportTarget
-    GraphExporter = OnnxCheckpointExporter
-    GraphRuntime = ModelRuntime
-    OnnxGraphRuntime = OnnxModelRuntime
-    TorchGraphRuntime = TorchModelRuntime
-    TritonGraphRuntime = TritonModelRuntime
+    from .tensors import DeviceConstant, HostDownloader, HostUploader, TensorRowGroups, widest_float_dtype
 else:
     _LAZY_MODULES: dict[str, str] = {
         "DeviceConstant": ".tensors",
@@ -62,7 +52,6 @@ else:
         "ModelRuntime": ".runtimes.model_runtime",
         "OnnxCheckpointExporter": ".export.onnx.checkpoint_exporter",
         "OnnxCheckpointSource": ".export.onnx.checkpoint_source",
-        "OnnxDestination": ".export.onnx",
         "OnnxExportSettings": ".export.onnx",
         "OnnxExportTarget": ".export.onnx",
         "OnnxExporter": ".export.onnx.exporter",
@@ -72,25 +61,14 @@ else:
         "TorchModelRuntime": ".runtimes.pytorch",
         "TorchDevicePlacement": ".runtimes.pytorch",
         "TritonModelRuntime": ".runtimes.triton.model_runtime",
-        "WidestFloat": ".tensors",
-    }
-    _FORMER_NAMES: dict[str, str] = {
-        "GraphDestination": "OnnxDestination",
-        "GraphExportSettings": "OnnxExportSettings",
-        "GraphExportTarget": "OnnxExportTarget",
-        "GraphExporter": "OnnxCheckpointExporter",
-        "GraphRuntime": "ModelRuntime",
-        "OnnxGraphRuntime": "OnnxModelRuntime",
-        "TorchGraphRuntime": "TorchModelRuntime",
-        "TritonGraphRuntime": "TritonModelRuntime",
+        "widest_float_dtype": ".tensors",
     }
 
     # Hidden from type checkers, which would otherwise accept any name of this package.
     def __getattr__(name: str) -> object:
-        current: str = _FORMER_NAMES.get(name, name)
-        if current not in _LAZY_MODULES:
+        if name not in _LAZY_MODULES:
             raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-        return getattr(import_module(_LAZY_MODULES[current], __name__), current)
+        return getattr(import_module(_LAZY_MODULES[name], __name__), name)
 
 
 __all__ = [
@@ -104,43 +82,34 @@ __all__ = [
     "CudnnConvolutionAlgorithmSearch",
     "Device",
     "DeviceConstant",
-    "ExportManifest",
-    "ExportManifestFile",
-    "GraphDestination",
-    "GraphExportSettings",
-    "GraphExportTarget",
-    "GraphExporter",
-    "GraphRuntime",
+    "ExportedModels",
     "HostDownloader",
     "HostUploader",
+    "JsonObject",
     "ModelRuntime",
     "OnnxAccelerator",
     "OnnxCheckpointExporter",
     "OnnxCheckpointSource",
-    "OnnxDestination",
     "OnnxExecutionProvider",
     "OnnxExportSettings",
     "OnnxExportTarget",
     "OnnxExporter",
-    "OnnxFileTarget",
-    "OnnxGraphRuntime",
     "OnnxModelRuntime",
     "OnnxModelSource",
     "OnnxRuntimeOptions",
+    "OnnxRuntimeTarget",
     "Precision",
     "RuntimeKind",
     "RuntimeSettings",
     "TensorRTOptions",
     "TensorRowGroups",
     "TorchDevicePlacement",
-    "TorchGraphRuntime",
     "TorchModelRuntime",
-    "TritonGraphRuntime",
     "TritonInstanceKind",
     "TritonModelConfig",
     "TritonModelRepository",
     "TritonModelRuntime",
     "TritonProtocol",
-    "TritonRepositoryTarget",
-    "WidestFloat",
+    "TritonTarget",
+    "widest_float_dtype",
 ]

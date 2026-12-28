@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 
-from .coreml_compute_units import CoreMLComputeUnits
-from .coreml_model_format import CoreMLModelFormat
-from .coreml_specialization_strategy import CoreMLSpecializationStrategy
+from .compute_units import CoreMLComputeUnits
+from .model_format import CoreMLModelFormat
+from .specialization_strategy import CoreMLSpecializationStrategy
 
 
 @dataclass(frozen=True, kw_only=True)

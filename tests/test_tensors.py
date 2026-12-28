@@ -13,7 +13,7 @@ from inference_engine import (
     Precision,
     TorchDevicePlacement,
     TorchModelRuntime,
-    WidestFloat,
+    widest_float_dtype,
 )
 
 
@@ -103,8 +103,8 @@ def test_views_share_writable_arrays_only() -> None:
     assert HostUploader.view(np.array(2.0)).shape == ()
 
 
-def test_widest_float_is_computable_on_its_device(device: torch.device) -> None:
-    dtype: torch.dtype = WidestFloat.of(device)
+def test_widest_float_dtype_is_computable_on_its_device(device: torch.device) -> None:
+    dtype: torch.dtype = widest_float_dtype(device)
     assert dtype == (torch.float32 if device.type == "mps" else torch.float64)
     assert float(torch.ones(2, dtype=dtype, device=device).sum()) == 2.0
 

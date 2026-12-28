@@ -5,10 +5,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ...options import RuntimeKind
-from ...runtimes.triton import TritonModelConfig, TritonModelRepository
-from ..manifest import ExportManifest
+from ..models import ExportedModels
 from .target import OnnxExportTarget
-from .targets import OnnxFileTarget, TritonRepositoryTarget
+from .targets import OnnxRuntimeTarget, TritonTarget
+from .targets.triton import TritonModelConfig, TritonModelRepository
 
 if TYPE_CHECKING:
     from .checkpoint_exporter import OnnxCheckpointExporter
@@ -56,7 +56,7 @@ class OnnxExportSettings:
         Parameters
         ----------
         directory : Path
-            Export directory. Triton models go into its ``ExportManifest.TRITON_REPOSITORY_DIRECTORY``.
+            Export directory. Triton models go into its ``ExportedModels.TRITON_REPOSITORY_DIRECTORY``.
         source_weights : str
             Name or path of the exported weights.
 
@@ -66,9 +66,9 @@ class OnnxExportSettings:
             Target choosing the file or Triton name of every model.
         """
         if self.runtime is RuntimeKind.ONNX:
-            return OnnxFileTarget(directory)
-        return TritonRepositoryTarget(
-            TritonModelRepository(directory / ExportManifest.TRITON_REPOSITORY_DIRECTORY),
+            return OnnxRuntimeTarget(directory)
+        return TritonTarget(
+            TritonModelRepository(directory / ExportedModels.TRITON_REPOSITORY_DIRECTORY),
             self._default_prefix(source_weights)
             if self.triton_model_name_prefix is None
             else self.triton_model_name_prefix,

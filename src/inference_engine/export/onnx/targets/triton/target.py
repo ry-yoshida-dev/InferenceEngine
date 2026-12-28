@@ -1,13 +1,13 @@
 import dataclasses
+from pathlib import Path
 
-from ....options import RuntimeKind
-from ....runtimes.triton.model_config import TritonModelConfig
-from ....runtimes.triton.model_repository import TritonModelRepository
-from ..destination import OnnxDestination
-from ..target import OnnxExportTarget
+from .....options import RuntimeKind
+from ...target import OnnxExportTarget
+from .model_config import TritonModelConfig
+from .model_repository import TritonModelRepository
 
 
-class TritonRepositoryTarget(OnnxExportTarget):
+class TritonTarget(OnnxExportTarget):
     """
     Exports every model as ``<prefix>_<role>`` of a Triton model repository.
     """
@@ -46,7 +46,29 @@ class TritonRepositoryTarget(OnnxExportTarget):
         """
         return RuntimeKind.TRITON
 
-    def destination(self, role: str, *, is_batched: bool = True) -> OnnxDestination:
+    def model_name(self, role: str) -> str:
+        """
+        Triton model name of one model.
+
+        Parameters
+        ----------
+        role : str
+            Role of the model in the checkpoint.
+
+        Returns
+        -------
+        str
+            ``<prefix>_<role>``.
+
+        Raises
+        ------
+        ValueError
+            If ``role`` is blank or not a single path component.
+        """
+        self._check_role(role)
+        return f"{self._model_name_prefix}_{role}"
+
+    def prepare_path(self, role: str, *, is_batched: bool = True) -> Path:
         """
         Add the model ``<prefix>_<role>`` to the repository.
 
@@ -60,15 +82,13 @@ class TritonRepositoryTarget(OnnxExportTarget):
 
         Returns
         -------
-        OnnxDestination
-            The Triton model name and the ``model.onnx`` path of its first version.
+        Path
+            The ``model.onnx`` path of its first version.
 
         Raises
         ------
         ValueError
             If ``role`` is blank or not a single path component, or the model name is not a valid directory name.
         """
-        self._check_role(role)
-        name: str = f"{self._model_name_prefix}_{role}"
         config: TritonModelConfig = self._config if is_batched else dataclasses.replace(self._config, max_batch_size=0)
-        return OnnxDestination(name=name, path=self._repository.add_model(name, config))
+        return self._repository.add_model(self.model_name(role), config)

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
-from .cuda_arena_extend_strategy import CudaArenaExtendStrategy
-from .cudnn_convolution_algorithm_search import CudnnConvolutionAlgorithmSearch
+from .arena_extend_strategy import CudaArenaExtendStrategy
+from .convolution_algorithm_search import CudnnConvolutionAlgorithmSearch
 
 
 @dataclass(frozen=True, kw_only=True)

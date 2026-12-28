@@ -80,7 +80,8 @@ class OnnxExporter:
         for package in ("onnx", "onnxscript"):
             if find_spec(package) is None:
                 raise ModuleNotFoundError(
-                    f"Exporting to ONNX needs {package}. Install it with: pip install 'inference-engine[onnx]'",
+                    f"Exporting to ONNX needs {package}. Install it with: uv pip install 'inference-engine[onnx]' "
+                    + "--extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/",
                     name=package,
                 )
         dimensions: dict[str, torch.export.Dim] = {
