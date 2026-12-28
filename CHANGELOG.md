@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-29
+
 ### Added
 
 - `OnnxModelRuntime` and `TritonModelRuntime` take the integer inputs they refused: `int16`, `uint16`, `uint32` and `uint64` for ONNX, `uint16`, `uint32` and `uint64` for Triton.
