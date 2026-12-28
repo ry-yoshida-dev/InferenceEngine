@@ -11,7 +11,8 @@ from ...array_types import Array
 from ...options import Device
 from ...tensors import HostUploader
 from ..model_runtime import ModelRuntime
-from .library_types import OnnxIOBinding, OnnxNodeArg, OnnxSession, OnnxValue
+from .fixed_batch import FixedBatch
+from .library_types import OnnxIOBinding, OnnxNodeArg, OnnxSession, OnnxSessionOptions, OnnxValue
 from .options import OnnxExecutionProvider, OnnxRuntimeOptions
 
 
@@ -71,7 +72,8 @@ class OnnxModelRuntime(ModelRuntime):
         FileNotFoundError
             If ``model_path`` does not exist.
         ValueError
-            If the accelerator cannot run on ``device``.
+            If the accelerator cannot run on ``device``, or ``coreml.fixed_batch_size`` applies to a model
+            that takes another number of rows only.
         RuntimeError
             If a derived provider is not offered by the installed ONNX Runtime, or ONNX Runtime could not create it.
         ModuleNotFoundError
@@ -87,8 +89,17 @@ class OnnxModelRuntime(ModelRuntime):
         )
         import onnxruntime
 
+        is_coreml_session: bool = session_providers[0][0] == OnnxExecutionProvider.COREML
+        size: int | None = runtime_options.coreml.fixed_batch_size if is_coreml_session else None
+        self._fixed_batch: FixedBatch | None = None if size is None else FixedBatch(size)
+        session_options: OnnxSessionOptions = cast(OnnxSessionOptions, onnxruntime.SessionOptions())
+        if size is not None:
+            # Core ML optimizes further for a shape known when the session opens.
+            for dimension in self._row_dimensions(model_path, size):
+                session_options.add_free_dimension_override_by_name(dimension, size)
         self._session: OnnxSession = cast(
-            OnnxSession, onnxruntime.InferenceSession(str(model_path), providers=session_providers)
+            OnnxSession,
+            onnxruntime.InferenceSession(str(model_path), sess_options=session_options, providers=session_providers),
         )
         created: list[str] = self._session.get_providers()
         failed: list[str] = [name for name, _ in session_providers if name not in created]
@@ -249,7 +260,8 @@ class OnnxModelRuntime(ModelRuntime):
         Raises
         ------
         ValueError
-            If an input is missing or not taken by the model.
+            If an input is missing or not taken by the model, or ``coreml.fixed_batch_size`` applies and an
+            input or output does not have one row per row of the others.
         RuntimeError
             If the installed ONNX Runtime cannot export outputs through DLPack, or the session computes on CUDA but the
             installed PyTorch has no CUDA.
@@ -262,11 +274,16 @@ class OnnxModelRuntime(ModelRuntime):
             )
         if self._is_cuda_session and not torch.cuda.is_available():
             raise RuntimeError("the session computes on CUDA, but PyTorch has no CUDA to bind its tensors on.")
+        if self._fixed_batch is not None:
+            return self._fixed_batch.run(checked, self._run_bound)
+        return self._run_bound(checked)
+
+    def _run_bound(self, inputs: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         device: torch.device = self._tensor_device
         # The bound tensors must stay referenced until the run ends, since ONNX Runtime reads their memory.
         tensors: dict[str, torch.Tensor] = {
             name: HostUploader.move(tensor.detach(), device, self.TENSOR_TYPES[self._input_types[name]]).contiguous()
-            for name, tensor in checked.items()
+            for name, tensor in inputs.items()
         }
         if self._is_cuda_session:
             torch.cuda.current_stream(device).synchronize()
@@ -283,12 +300,42 @@ class OnnxModelRuntime(ModelRuntime):
         return {name: from_dlpack(value) for name, value in zip(self._output_types, values, strict=True)}
 
     def _run(self, inputs: dict[str, Array]) -> dict[str, Array]:
+        if self._fixed_batch is not None:
+            tensors: dict[str, torch.Tensor] = {
+                name: torch.from_numpy(np.require(values, requirements=["C", "W"])) for name, values in inputs.items()
+            }
+            outputs: dict[str, torch.Tensor] = self._fixed_batch.run(tensors, self._run_bound)
+            return {name: self.to_array(value) for name, value in outputs.items()}
         feed: dict[str, Array] = {
             name: np.ascontiguousarray(values, dtype=self._input_types[name]) for name, values in inputs.items()
         }
         output_names: list[str] = list(self._output_types)
-        outputs: list[object] = list(self._session.run(output_names, feed))
-        return {name: np.asarray(value) for name, value in zip(output_names, outputs, strict=True)}
+        values: list[object] = list(self._session.run(output_names, feed))
+        return {name: np.asarray(value) for name, value in zip(output_names, values, strict=True)}
+
+    @staticmethod
+    def _row_dimensions(model_path: Path, size: int) -> set[str]:
+        import onnxruntime
+
+        # Opened only to read the input shapes, so without optimizing the model.
+        options: OnnxSessionOptions = cast(OnnxSessionOptions, onnxruntime.SessionOptions())
+        options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_DISABLE_ALL
+        session: OnnxSession = cast(
+            OnnxSession,
+            onnxruntime.InferenceSession(
+                str(model_path), sess_options=options, providers=[str(OnnxExecutionProvider.CPU)]
+            ),
+        )
+        names: set[str] = set()
+        for node_arg in session.get_inputs():
+            rows: int | str | None = node_arg.shape[0] if node_arg.shape else None
+            if isinstance(rows, int) and rows != size:
+                raise ValueError(
+                    f"the model input {node_arg.name!r} takes {rows} rows, not the fixed_batch_size {size}."
+                )
+            if isinstance(rows, str):
+                names.add(rows)
+        return names
 
     @staticmethod
     def _cuda_device_id() -> int:

@@ -13,7 +13,7 @@ How ONNX Runtime runs exported models: `OnnxRuntimeOptions` holds the `OnnxAccel
 | [runtime.py](./runtime.py) | `OnnxRuntimeOptions`: accelerator and per-provider options, turned into the `providers` argument of an ONNX Runtime session. |
 | [tensorrt.py](./tensorrt.py) | `TensorRTOptions`: FP16 and BF16 kernels, engine and timing caches, workspace and builder optimization level. |
 | [cuda/](./cuda/README.md) | `CudaOptions`: memory limit and arena growth, cuDNN convolution search and TF32. |
-| [coreml/](./coreml/README.md) | `CoreMLOptions`: compute units, model format, specialization strategy, GPU accumulation precision and model cache. |
+| [coreml/](./coreml/README.md) | `CoreMLOptions`: compute units, model format, specialization strategy, GPU accumulation precision, model cache and fixed batch size. |
 
 ## Examples
 
@@ -38,6 +38,7 @@ onnx_runtime:
     specialization_strategy: default
     is_low_precision_gpu_accumulation_allowed: false
     model_cache_directory: null
+    fixed_batch_size: null
 ```
 
 ```python

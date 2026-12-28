@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import Protocol
 
 
@@ -29,5 +30,17 @@ class OnnxNodeArg(Protocol):
         -------
         str
             ONNX Runtime type string.
+        """
+        ...
+
+    @property
+    def shape(self) -> Sequence[int | str | None]:
+        """
+        Size of every dimension.
+
+        Returns
+        -------
+        Sequence[int | str | None]
+            A number when fixed, otherwise the name of the dimension, or None without one.
         """
         ...
