@@ -8,7 +8,7 @@
 
 ### Changed
 
-- **Breaking:** the ONNX and Triton runtimes raise `TypeError` for floating-point or complex values given to an integer input. Fractions were cut off and NaN became an arbitrary number.
+- **Breaking:** the ONNX and Triton runtimes raise `TypeError` for complex values, and for floating-point values given to an integer input. Imaginary parts and fractions were cut off and NaN became an arbitrary number.
 - **Breaking:** `OnnxModelRuntime` raises the error of an execution provider that fails during a run. ONNX Runtime moved the session to the CPU for good, with no more than a printed line.
 - **Breaking:** `OnnxModelRuntime` raises `ValueError` naming the file for a file that is no valid ONNX model, and `RuntimeError` when ONNX Runtime cannot load the model otherwise, e.g. without its external weights, instead of ONNX Runtime's own errors, which inherit `Exception` only. The original error is chained.
 - **Breaking:** `OnnxModelRuntime` raises `ValueError` for inputs of a shape the model does not take. For models exported with a fixed number of rows, the message points to `batch_size`.
