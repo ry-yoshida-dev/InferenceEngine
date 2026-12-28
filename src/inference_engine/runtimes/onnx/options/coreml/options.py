@@ -10,8 +10,9 @@ class CoreMLOptions:
     """
     Options of the ONNX Runtime Core ML execution provider, which converts the model into a Core ML model.
 
-    Each field maps to the provider option of ONNX Runtime 1.32 named in its description. The defaults are those of
-    ONNX Runtime except ``model_format``: the ML Program format runs more operators on the GPU and Neural Engine.
+    Each field but ``fixed_batch_size`` maps to the provider option of ONNX Runtime 1.32 named in its description. The
+    defaults are those of ONNX Runtime except ``model_format``: the ML Program format runs more operators on the GPU
+    and Neural Engine.
 
     Attributes
     ----------
@@ -29,11 +30,17 @@ class CoreMLOptions:
         conversion and compilation on later loads; None converts in a temporary directory for every session. The
         cache is keyed by the ``COREML_CACHE_KEY`` metadata of the model, or else by its path, and is not checked
         against changes of the model: clear it after exporting again to the same path.
+    fixed_batch_size : int | None
+        Rows of every model call: more rows are divided among several calls, and missing ones are filled up with zeros
+        and dropped from the outputs. Core ML prepares anew whenever the shape of its input changes, so this is much
+        faster where the number of rows changes from call to call, such as persons per frame, but computes a full
+        batch even for one row. Only for models whose outputs have one row per input row, computed from that row
+        alone. None runs the rows as they come. Not an option of ONNX Runtime.
 
     Raises
     ------
     ValueError
-        If ``model_cache_directory`` is blank.
+        If ``model_cache_directory`` is blank or ``fixed_batch_size`` is not positive.
     """
 
     compute_units: CoreMLComputeUnits = CoreMLComputeUnits.ALL
@@ -41,10 +48,13 @@ class CoreMLOptions:
     specialization_strategy: CoreMLSpecializationStrategy = CoreMLSpecializationStrategy.DEFAULT
     is_low_precision_gpu_accumulation_allowed: bool = False
     model_cache_directory: str | None = None
+    fixed_batch_size: int | None = None
 
     def __post_init__(self) -> None:
         if self.model_cache_directory is not None and not self.model_cache_directory.strip():
             raise ValueError("model_cache_directory must not be blank; use None for no cache.")
+        if self.fixed_batch_size is not None and self.fixed_batch_size <= 0:
+            raise ValueError(f"fixed_batch_size must be positive. got {self.fixed_batch_size}")
 
     def provider_options(self) -> dict[str, str]:
         """
