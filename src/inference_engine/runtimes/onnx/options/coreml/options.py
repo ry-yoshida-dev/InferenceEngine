@@ -28,8 +28,9 @@ class CoreMLOptions:
     model_cache_directory : str | None
         Directory the converted Core ML models are kept in across sessions (``ModelCacheDirectory``), saving the
         conversion and compilation on later loads; None converts in a temporary directory for every session. The
-        cache is keyed by the ``COREML_CACHE_KEY`` metadata of the model, or else by its path, and is not checked
-        against changes of the model: clear it after exporting again to the same path.
+        cache is keyed by the ``COREML_CACHE_KEY`` metadata of the model, which ``OnnxExporter`` renews with every
+        export, or else by its path. Models of other tools without that metadata would keep running from the cache
+        after a change: clear it whenever such a file is replaced.
     fixed_batch_size : int | None
         Rows of every model call: more rows are divided among several calls, and missing ones are filled up with zeros
         and dropped from the outputs. Core ML prepares anew whenever the shape of its input changes, so this is much

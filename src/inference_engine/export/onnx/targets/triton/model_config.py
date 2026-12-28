@@ -16,7 +16,8 @@ class TritonModelConfig:
     ----------
     max_batch_size : int
         0 to run every request as sent; a positive value lets the server merge requests into batches of up to this
-        size, which needs the first axis of every input and output to be a dynamic batch axis.
+        size, which needs the first axis of every input and output to be a dynamic batch axis. The server then refuses
+        a request of more rows, so it must be at least the ``RuntimeSettings.batch_size`` of the callers.
     instance_kind : TritonInstanceKind
         Hardware the model instances run on.
     instance_count : int

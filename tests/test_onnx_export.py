@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import ClassVar, override
 
@@ -10,6 +10,8 @@ from dataclass_initializer import DataclassInitializer
 from omegaconf import DictConfig, OmegaConf
 
 from inference_engine import (
+    Array,
+    CoreMLOptions,
     Device,
     ExportedModels,
     ModelRuntime,
@@ -250,3 +252,52 @@ class ExportedUnnamedModels(ExportedModels):
 def test_a_record_must_name_its_models() -> None:
     with pytest.raises(NotImplementedError, match="recorded_models"):
         ExportedUnnamedModels(runtime=RuntimeKind.ONNX)
+
+
+class FailingSource(LinearSource):
+    @override
+    def models(self) -> Mapping[str, OnnxModelSource]:
+        models: dict[str, OnnxModelSource] = dict(super().models())
+        return {**models, "second": replace(models["second"], output_names=("output", "missing"))}
+
+
+def test_an_export_that_fails_leaves_no_record_of_the_models_it_replaced(tmp_path: Path) -> None:
+    OnnxExportSettings().exporter(tmp_path, "linear").export_checkpoint(LinearSource())
+    with pytest.raises(ValueError, match="one per output name"):
+        OnnxExportSettings().exporter(tmp_path, "linear").export_checkpoint(FailingSource())
+    with pytest.raises(FileNotFoundError, match="no linear export"):
+        ExportedLinearModels.read(tmp_path)
+
+
+class ConstantScale(torch.nn.Module):
+    def __init__(self, scale: float) -> None:
+        super().__init__()
+        self.scale: torch.nn.Parameter = torch.nn.Parameter(torch.full((3, 2), scale))
+
+    def forward(self, features: torch.Tensor) -> torch.Tensor:
+        return features @ self.scale
+
+
+@pytest.mark.skipif(
+    OnnxExecutionProvider.COREML not in OnnxModelRuntime.available_providers(),
+    reason="needs the Core ML provider of ONNX Runtime",
+)
+@pytest.mark.parametrize("fixed_batch_size", [None, 4])
+def test_an_export_to_the_same_path_is_not_run_from_the_core_ml_cache(
+    tmp_path: Path, fixed_batch_size: int | None
+) -> None:
+    path: Path = tmp_path / "scale.onnx"
+    cache: Path = tmp_path / "cache"
+    cache.mkdir()
+    options: OnnxRuntimeOptions = OnnxRuntimeOptions(
+        accelerator=OnnxAccelerator.COREML,
+        coreml=CoreMLOptions(model_cache_directory=str(cache), fixed_batch_size=fixed_batch_size),
+    )
+    for scale in (1.0, 2.0):
+        OnnxExporter().export(
+            ConstantScale(scale), {"features": torch.rand(2, 3)}, ("scaled",), {"features": {0: "batch"}}, path
+        )
+        for _ in range(2):
+            model: OnnxModelRuntime = OnnxModelRuntime(path, Device.AUTO, options)
+            scaled: Array = model.run({"features": np.ones((2, 3))})["scaled"]
+            assert scaled.tolist() == np.full((2, 2), 3 * scale).tolist()

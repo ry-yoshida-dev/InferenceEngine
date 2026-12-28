@@ -28,7 +28,7 @@ class OnnxCheckpointSource[ExportedModelsT: ExportedModels](ABC):
     @abstractmethod
     def exported_models(self, runtime: RuntimeKind, model_names: Mapping[str, str]) -> ExportedModelsT:
         """
-        Describe the export, for loading it again.
+        Describe the export, for loading it again. Called before the models are converted.
 
         Parameters
         ----------

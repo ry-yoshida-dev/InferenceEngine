@@ -46,13 +46,13 @@ class TritonModelRepository:
         Raises
         ------
         ValueError
-            If ``model_name`` is blank, is not a single path component or holds a quote, or ``version`` is not
-            positive.
+            If ``model_name`` is blank, is not a single path component or holds a quote, a backslash or a control
+            character, which ``config.pbtxt`` would need escaped, or ``version`` is not positive.
         """
         if not model_name.strip() or Path(model_name).name != model_name or model_name in {".", ".."}:
             raise ValueError(f"model_name must be a non-blank directory name. got {model_name!r}")
-        if '"' in model_name:
-            raise ValueError(f"model_name must not hold a quote. got {model_name!r}")
+        if '"' in model_name or "\\" in model_name or not model_name.isprintable():
+            raise ValueError(f"model_name must not hold quotes, backslashes or control characters. got {model_name!r}")
         if version <= 0:
             raise ValueError(f"version must be positive. got {version}")
         model_directory: Path = self.root / model_name

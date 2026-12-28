@@ -2,6 +2,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
+from typing import ClassVar
+from uuid import uuid4
 
 import torch
 
@@ -12,7 +14,9 @@ class OnnxExporter:
     Exports a PyTorch module taking keyword tensors to an ONNX model that ``OnnxModelRuntime`` runs.
 
     Inputs are named after the keyword arguments and keep the order of the example inputs. Weights are saved as external
-    data next to the model, so models over 2 GB export too. Exporting needs ``onnx`` and ``onnxscript``.
+    data next to the model, so models over 2 GB export too. Every export carries a new ``COREML_CACHE_KEY``, by which
+    the model cache of ``CoreMLOptions`` tells it from an earlier export to the same path. Exporting needs ``onnx`` and
+    ``onnxscript``.
 
     Attributes
     ----------
@@ -24,6 +28,9 @@ class OnnxExporter:
     ValueError
         If ``opset_version`` is below 18, the oldest the PyTorch exporter supports.
     """
+
+    COREML_CACHE_KEY: ClassVar[str] = "COREML_CACHE_KEY"
+    """Metadata the Core ML provider of ONNX Runtime keys its model cache by, instead of the path of the model."""
 
     opset_version: int = 18
 
@@ -60,8 +67,9 @@ class OnnxExporter:
         ------
         ValueError
             If ``path`` is not an ``.onnx`` file, ``dynamic_axes`` names an unknown input or axis, or an example size
-            on a dynamic axis is below 2, which the exporter would fix as a constant, or the module itself fixes a
-            dynamic axis, e.g. with ``int(images.shape[2])``; nothing is written then.
+            on a dynamic axis is below 2, which the exporter would fix as a constant, the module itself fixes a
+            dynamic axis, e.g. with ``int(images.shape[2])``, or it does not return one tensor per output name; nothing
+            is written then.
         ModuleNotFoundError
             If ``onnx`` or ``onnxscript`` is not installed.
         """
@@ -105,6 +113,13 @@ class OnnxExporter:
         if program is None:
             raise RuntimeError("PyTorch returned no ONNX program.")
         self._require_dynamic_axes(program, dynamic_axes)
+        # PyTorch names the outputs it has names for and says nothing about the others.
+        output_count: int = len(program.model.graph.outputs)
+        if output_count != len(output_names):
+            raise ValueError(
+                f"the module returns {output_count} tensors, not one per output name {list(output_names)}."
+            )
+        program.model.metadata_props[self.COREML_CACHE_KEY] = uuid4().hex
         path.parent.mkdir(parents=True, exist_ok=True)
         program.save(path, external_data=True)
 
