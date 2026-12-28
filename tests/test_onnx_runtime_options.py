@@ -160,6 +160,9 @@ def test_options_validate_their_values() -> None:
         CudaOptions(memory_limit_bytes=-1)
     with pytest.raises(ValueError, match="model_cache_directory"):
         CoreMLOptions(model_cache_directory=" ")
+    for size in (0, -1):
+        with pytest.raises(ValueError, match="fixed_batch_size"):
+            CoreMLOptions(fixed_batch_size=size)
     for provider_options in (TensorRTOptions().provider_options, CudaOptions().provider_options):
         with pytest.raises(ValueError, match="device_id"):
             provider_options(-1)
@@ -190,6 +193,7 @@ example:
       specialization_strategy: fast_prediction
       is_low_precision_gpu_accumulation_allowed: true
       model_cache_directory: /cache/coreml
+      fixed_batch_size: 16
 """
 
 
@@ -230,6 +234,7 @@ def test_settings_build_from_yaml_with_dataclass_initializer() -> None:
             specialization_strategy=CoreMLSpecializationStrategy.FAST_PREDICTION,
             is_low_precision_gpu_accumulation_allowed=True,
             model_cache_directory="/cache/coreml",
+            fixed_batch_size=16,
         ),
     )
     assert settings.runtime is RuntimeKind.ONNX

@@ -20,4 +20,5 @@ Unit tests that run on the CPU without model weights or a server; the ONNX tests
 | [devices.py](./devices.py) | Device types as test parameters, skipped where unavailable. |
 | [test_triton_repository.py](./test_triton_repository.py) | `TritonModelRepository` layout and `TritonModelConfig`, parsed with Triton's protobuf definition. |
 | [test_onnx_accelerator.py](./test_onnx_accelerator.py) | The provider chain of every `OnnxAccelerator` on every `Device`, the device conflicts and missing providers it refuses, and the providers computing in CUDA memory. |
+| [test_fixed_batch.py](./test_fixed_batch.py) | Running any number of rows in calls of one size, alone and in a Core ML session. |
 | [test_onnx_runtime_options.py](./test_onnx_runtime_options.py) | `OnnxRuntimeOptions` and the TensorRT, CUDA and Core ML options: the exact ONNX Runtime option dicts, validation, building from YAML with `DataclassInitializer` and Hydra-style overrides, a Core ML session applying them, and providers ONNX Runtime fails to create. |

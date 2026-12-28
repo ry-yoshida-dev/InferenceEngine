@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
+### Added
+
+- `CoreMLOptions.fixed_batch_size` runs every Core ML call with the same number of rows, filled up with zeros that are dropped from the outputs. Core ML prepares anew for every input shape, so models whose number of rows changes from call to call, such as pose models taking the persons of a frame, run much faster with it. Off by default.
+
 ## [0.6.0] - 2026-12-28
 
 ### Changed
