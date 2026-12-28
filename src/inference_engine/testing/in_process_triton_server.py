@@ -6,9 +6,9 @@ from typing import ClassVar
 import numpy as np
 
 from ..array_types import Array
+from ..export.onnx.targets.triton import TritonModelRepository
 from ..options import Device
 from ..runtimes.onnx.model_runtime import OnnxModelRuntime
-from ..runtimes.triton.model_repository import TritonModelRepository
 from ..runtimes.triton.model_runtime import TritonModelRuntime
 from ..runtimes.triton.protocol import TritonProtocol
 from .in_process_infer_input import InProcessInferInput

@@ -1,11 +1,10 @@
 from pathlib import Path
 
 from ....options import RuntimeKind
-from ..destination import OnnxDestination
 from ..target import OnnxExportTarget
 
 
-class OnnxFileTarget(OnnxExportTarget):
+class OnnxRuntimeTarget(OnnxExportTarget):
     """
     Exports every model as ``<role>.onnx`` into one directory, with its external weights, for ONNX Runtime.
     """
@@ -31,9 +30,31 @@ class OnnxFileTarget(OnnxExportTarget):
         """
         return RuntimeKind.ONNX
 
-    def destination(self, role: str, *, is_batched: bool = True) -> OnnxDestination:
+    def model_name(self, role: str) -> str:
         """
-        Prepare ``<role>.onnx`` in the export directory.
+        File name of one model, relative to the export directory.
+
+        Parameters
+        ----------
+        role : str
+            Role of the model in the checkpoint.
+
+        Returns
+        -------
+        str
+            ``<role>.onnx``.
+
+        Raises
+        ------
+        ValueError
+            If ``role`` is blank or not a single path component.
+        """
+        self._check_role(role)
+        return f"{role}.onnx"
+
+    def prepare_path(self, role: str, *, is_batched: bool = True) -> Path:
+        """
+        Create the export directory for ``<role>.onnx``.
 
         Parameters
         ----------
@@ -44,15 +65,14 @@ class OnnxFileTarget(OnnxExportTarget):
 
         Returns
         -------
-        OnnxDestination
-            The file name, recorded relative to the export directory, and its path.
+        Path
+            The file in the export directory.
 
         Raises
         ------
         ValueError
             If ``role`` is blank or not a single path component.
         """
-        self._check_role(role)
+        path: Path = self._directory / self.model_name(role)
         self._directory.mkdir(parents=True, exist_ok=True)
-        name: str = f"{role}.onnx"
-        return OnnxDestination(name=name, path=self._directory / name)
+        return path

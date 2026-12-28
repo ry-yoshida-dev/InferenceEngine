@@ -120,21 +120,3 @@ class RuntimeSettings:
                 from .runtimes.triton.model_runtime import TritonModelRuntime
 
                 return TritonModelRuntime(self.triton_url, name, self.triton_protocol)
-
-    def open_graph(self, directory: Path, name: str) -> "ModelRuntime":
-        """
-        Open one exported model: the former name of ``open_model``, kept until every task package has moved.
-
-        Parameters
-        ----------
-        directory : Path
-            Export directory.
-        name : str
-            Recorded name of the model.
-
-        Returns
-        -------
-        ModelRuntime
-            Runtime of the model.
-        """
-        return self.open_model(directory, name)

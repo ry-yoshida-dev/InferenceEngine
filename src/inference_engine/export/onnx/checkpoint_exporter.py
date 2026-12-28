@@ -1,13 +1,10 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from pathlib import Path
 from typing import ClassVar
 
-import torch
-
 from ...options import RuntimeKind
-from ..manifest import ExportManifest
+from ..models import ExportedModels
 from .checkpoint_source import OnnxCheckpointSource
-from .destination import OnnxDestination
 from .exporter import OnnxExporter
 from .model_source import OnnxModelSource
 from .target import OnnxExportTarget
@@ -28,7 +25,7 @@ class OnnxCheckpointExporter:
         Parameters
         ----------
         directory : Path
-            Existing export directory, which gets the manifest and the companions of the models.
+            Existing export directory, which gets the record and the companions of the models.
         target : OnnxExportTarget
             Where the models go.
         onnx_exporter : OnnxExporter
@@ -41,7 +38,7 @@ class OnnxCheckpointExporter:
     @property
     def runtime(self) -> RuntimeKind:
         """
-        Runtime the models are exported for, which the manifest records.
+        Runtime the models are exported for, which the record records.
 
         Returns
         -------
@@ -50,19 +47,21 @@ class OnnxCheckpointExporter:
         """
         return self._target.runtime
 
-    def export_checkpoint[ManifestT: ExportManifest](self, source: OnnxCheckpointSource[ManifestT]) -> ManifestT:
+    def export_checkpoint[ExportedModelsT: ExportedModels](
+        self, source: OnnxCheckpointSource[ExportedModelsT]
+    ) -> ExportedModelsT:
         """
-        Export every model of a checkpoint, then save their companions and, last, the manifest.
+        Export every model of a checkpoint, then save their companions and, last, the record.
 
         Parameters
         ----------
-        source : OnnxCheckpointSource[ManifestT]
+        source : OnnxCheckpointSource[ExportedModelsT]
             Checkpoint to export.
 
         Returns
         -------
-        ManifestT
-            Manifest saved in the export directory.
+        ExportedModelsT
+            Exported models, as recorded in the export directory.
 
         Raises
         ------
@@ -73,13 +72,13 @@ class OnnxCheckpointExporter:
         """
         model_names: dict[str, str] = {role: self.export_model(role, model) for role, model in source.models().items()}
         source.save_companions(self._directory, self.runtime, model_names)
-        manifest: ManifestT = source.manifest(self.runtime, model_names)
-        manifest.write(self._directory)
-        return manifest
+        exported_models: ExportedModelsT = source.exported_models(self.runtime, model_names)
+        exported_models.write(self._directory)
+        return exported_models
 
     def export_model(self, role: str, source: OnnxModelSource) -> str:
         """
-        Export one model, for a package that writes its manifest itself.
+        Export one model, for a package that writes its record itself.
 
         Parameters
         ----------
@@ -91,7 +90,7 @@ class OnnxCheckpointExporter:
         Returns
         -------
         str
-            Name to record in the manifest, by which ``RuntimeSettings.open_model`` finds the model.
+            Name to record, by which ``RuntimeSettings.open_model`` finds the model.
 
         Raises
         ------
@@ -105,50 +104,6 @@ class OnnxCheckpointExporter:
             if source.dynamic_axes is None
             else source.dynamic_axes
         )
-        destination: OnnxDestination = self._target.destination(role, is_batched=source.is_batched)
-        self._onnx_exporter.export(source.module, source.example_inputs, source.output_names, axes, destination.path)
-        return destination.name
-
-    def export(
-        self,
-        role: str,
-        module: torch.nn.Module,
-        example_inputs: Mapping[str, torch.Tensor],
-        output_names: Sequence[str],
-        dynamic_axes: Mapping[str, Mapping[int, str]] | None = None,
-        *,
-        is_batched: bool = True,
-    ) -> str:
-        """
-        Export one model: the former form of ``export_model``, kept until every task package has moved.
-
-        Parameters
-        ----------
-        role : str
-            Role of the model in the checkpoint.
-        module : torch.nn.Module
-            ``OnnxModelSource.module``.
-        example_inputs : Mapping[str, torch.Tensor]
-            ``OnnxModelSource.example_inputs``.
-        output_names : Sequence[str]
-            ``OnnxModelSource.output_names``.
-        dynamic_axes : Mapping[str, Mapping[int, str]] | None
-            ``OnnxModelSource.dynamic_axes``.
-        is_batched : bool
-            ``OnnxModelSource.is_batched``.
-
-        Returns
-        -------
-        str
-            Name to record in the manifest.
-        """
-        return self.export_model(
-            role,
-            OnnxModelSource(
-                module=module,
-                example_inputs=example_inputs,
-                output_names=output_names,
-                dynamic_axes=dynamic_axes,
-                is_batched=is_batched,
-            ),
-        )
+        path: Path = self._target.prepare_path(role, is_batched=source.is_batched)
+        self._onnx_exporter.export(source.module, source.example_inputs, source.output_names, axes, path)
+        return self._target.model_name(role)

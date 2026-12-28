@@ -41,7 +41,7 @@ torch_model.run(inputs)["embeddings"]  # same values as
 onnx_model.run(inputs)["embeddings"]
 ```
 
-A task package describes its checkpoint as an `OnnxCheckpointSource`, and `OnnxExportSettings` exports it as ONNX files or a Triton model repository, with a manifest inheriting `ExportManifest` (see [export/onnx/](src/inference_engine/export/onnx/README.md)). `RuntimeSettings.open_model` opens the models again, so switching between ONNX Runtime and Triton needs no task code. Task settings hold `RuntimeSettings` (device, precision, batch size, runtime, ONNX Runtime options, Triton server) in an `execution` section, which validates those fields alike for every task.
+A task package describes its checkpoint as an `OnnxCheckpointSource`, and `OnnxExportSettings` exports it as ONNX files or a Triton model repository, with a record inheriting `ExportedModels` (see [export/onnx/](src/inference_engine/export/onnx/README.md)). `RuntimeSettings.open_model` opens the models again, so switching between ONNX Runtime and Triton needs no task code. Task settings hold `RuntimeSettings` (device, precision, batch size, runtime, ONNX Runtime options, Triton server) in an `execution` section, which validates those fields alike for every task.
 
 ONNX Runtime is configured by intent in `onnx_runtime` (`OnnxRuntimeOptions`): an `accelerator` (`auto` follows the device), from which the provider chain is derived, and the options of each provider, e.g. FP16 kernels and the engine cache of TensorRT. Every field builds from a Hydra YAML section with `DataclassInitializer` (see [onnx_runtime/](src/inference_engine/runtimes/onnx/options/README.md)):
 

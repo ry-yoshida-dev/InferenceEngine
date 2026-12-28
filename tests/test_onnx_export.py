@@ -9,30 +9,28 @@ import torch
 from dataclass_initializer import DataclassInitializer
 from omegaconf import DictConfig, OmegaConf
 
-import inference_engine
 from inference_engine import (
     Device,
-    ExportManifest,
+    ExportedModels,
     ModelRuntime,
     OnnxAccelerator,
     OnnxCheckpointExporter,
     OnnxCheckpointSource,
-    OnnxDestination,
     OnnxExecutionProvider,
     OnnxExporter,
     OnnxExportSettings,
     OnnxExportTarget,
-    OnnxFileTarget,
     OnnxModelRuntime,
     OnnxModelSource,
     OnnxRuntimeOptions,
+    OnnxRuntimeTarget,
     Precision,
     RuntimeKind,
     RuntimeSettings,
     TritonModelConfig,
     TritonModelRepository,
     TritonProtocol,
-    TritonRepositoryTarget,
+    TritonTarget,
 )
 from inference_engine.runtimes.triton import model_runtime
 
@@ -44,40 +42,38 @@ def export_linear(path: Path) -> None:
     )
 
 
-def test_onnx_file_target_writes_role_files_that_settings_open(tmp_path: Path) -> None:
-    target: OnnxFileTarget = OnnxFileTarget(tmp_path / "export")
-    destination: OnnxDestination = target.destination("encoder")
+def test_onnx_runtime_target_writes_role_files_that_settings_open(tmp_path: Path) -> None:
+    target: OnnxRuntimeTarget = OnnxRuntimeTarget(tmp_path / "export")
+    path: Path = target.prepare_path("encoder")
     assert target.runtime is RuntimeKind.ONNX
-    assert destination == OnnxDestination(name="encoder.onnx", path=tmp_path / "export" / "encoder.onnx")
-    export_linear(destination.path)
+    assert path == tmp_path / "export" / "encoder.onnx"
+    export_linear(path)
     for options in (OnnxRuntimeOptions(), OnnxRuntimeOptions(accelerator=OnnxAccelerator.CPU)):
         settings: RuntimeSettings = RuntimeSettings(device=Device.CPU, runtime=target.runtime, onnx_runtime=options)
-        model: ModelRuntime = settings.open_model(tmp_path / "export", destination.name)
+        model: ModelRuntime = settings.open_model(tmp_path / "export", target.model_name("encoder"))
         assert isinstance(model, OnnxModelRuntime)
         assert model.providers == (OnnxExecutionProvider.CPU,)
         assert model.run({"input": np.ones((4, 3))})["output"].shape == (4, 2)
 
 
-def test_triton_repository_target_adds_prefixed_models(tmp_path: Path) -> None:
-    target: TritonRepositoryTarget = TritonRepositoryTarget(
+def test_triton_target_adds_prefixed_models(tmp_path: Path) -> None:
+    target: TritonTarget = TritonTarget(
         TritonModelRepository(tmp_path), "detector", TritonModelConfig(max_batch_size=4)
     )
-    destination: OnnxDestination = target.destination("text_encoder")
     assert target.runtime is RuntimeKind.TRITON
-    assert destination == OnnxDestination(
-        name="detector_text_encoder", path=tmp_path / "detector_text_encoder" / "1" / "model.onnx"
-    )
+    assert target.model_name("text_encoder") == "detector_text_encoder"
+    assert target.prepare_path("text_encoder") == tmp_path / "detector_text_encoder" / "1" / "model.onnx"
     assert "max_batch_size: 4" in (tmp_path / "detector_text_encoder" / "config.pbtxt").read_text(encoding="utf-8")
     with pytest.raises(ValueError, match="model_name_prefix"):
-        TritonRepositoryTarget(TritonModelRepository(tmp_path), " ", TritonModelConfig())
+        TritonTarget(TritonModelRepository(tmp_path), " ", TritonModelConfig())
 
 
 @pytest.mark.parametrize("role", ["", " ", "a/b", "..", "a\\b"])
 def test_roles_must_be_names(tmp_path: Path, role: str) -> None:
     with pytest.raises(ValueError, match="role"):
-        OnnxFileTarget(tmp_path).destination(role)
+        OnnxRuntimeTarget(tmp_path).prepare_path(role)
     with pytest.raises(ValueError, match="role"):
-        TritonRepositoryTarget(TritonModelRepository(tmp_path), "model", TritonModelConfig()).destination(role)
+        TritonTarget(TritonModelRepository(tmp_path), "model", TritonModelConfig()).prepare_path(role)
 
 
 def test_settings_open_triton_models_by_name(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -142,7 +138,10 @@ def test_an_exporter_names_the_models_of_its_runtime(tmp_path: Path, runtime: Ru
     export: OnnxCheckpointExporter = OnnxExportSettings(runtime=runtime).exporter(
         tmp_path / "export", "publisher/linear"
     )
-    name: str = export.export("encoder", torch.nn.Linear(3, 2), {"input": torch.randn(2, 3)}, ("output",))
+    source: OnnxModelSource = OnnxModelSource(
+        module=torch.nn.Linear(3, 2), example_inputs={"input": torch.randn(2, 3)}, output_names=("output",)
+    )
+    name: str = export.export_model("encoder", source)
     assert export.runtime is runtime
     if runtime is RuntimeKind.TRITON:
         assert name == "linear_encoder"
@@ -159,11 +158,11 @@ def test_triton_joins_requests_of_batched_models_only(tmp_path: Path) -> None:
         triton_model=TritonModelConfig(max_batch_size=8),
     )
     target: OnnxExportTarget = settings.target(tmp_path, "weights")
-    encoder: OnnxDestination = target.destination("encoder")
-    memory: OnnxDestination = target.destination("memory", is_batched=False)
-    assert (encoder.name, memory.name) == ("tracker_encoder", "tracker_memory")
-    assert "max_batch_size: 8" in (encoder.path.parents[1] / "config.pbtxt").read_text(encoding="utf-8")
-    assert "max_batch_size: 0" in (memory.path.parents[1] / "config.pbtxt").read_text(encoding="utf-8")
+    encoder: Path = target.prepare_path("encoder")
+    memory: Path = target.prepare_path("memory", is_batched=False)
+    assert (target.model_name("encoder"), target.model_name("memory")) == ("tracker_encoder", "tracker_memory")
+    assert "max_batch_size: 8" in (encoder.parents[1] / "config.pbtxt").read_text(encoding="utf-8")
+    assert "max_batch_size: 0" in (memory.parents[1] / "config.pbtxt").read_text(encoding="utf-8")
 
 
 def test_only_checkpoints_are_exported_and_only_for_exported_runtimes() -> None:
@@ -191,13 +190,13 @@ def test_default_triton_names_drop_the_suffix_of_local_files_only(tmp_path: Path
     weights: Path = tmp_path / "best.epoch.pth"
     weights.touch()
     settings: OnnxExportSettings = OnnxExportSettings(runtime=RuntimeKind.TRITON)
-    assert settings.target(tmp_path, str(weights)).destination("lifter").name == "best.epoch_lifter"
-    assert settings.target(tmp_path, "org/model-1.5").destination("lifter").name == "model-1.5_lifter"
+    assert settings.target(tmp_path, str(weights)).model_name("lifter") == "best.epoch_lifter"
+    assert settings.target(tmp_path, "org/model-1.5").model_name("lifter") == "model-1.5_lifter"
 
 
 @dataclass(frozen=True, kw_only=True)
-class LinearManifest(ExportManifest):
-    MANIFEST_FILE: ClassVar[str] = "linear.json"
+class ExportedLinearModels(ExportedModels):
+    FILE_NAME: ClassVar[str] = "linear.json"
     EXPORT_KIND: ClassVar[str] = "linear"
 
     first: str
@@ -208,7 +207,7 @@ class LinearManifest(ExportManifest):
         return {"first": self.first, "second": self.second}
 
 
-class LinearSource(OnnxCheckpointSource[LinearManifest]):
+class LinearSource(OnnxCheckpointSource[ExportedLinearModels]):
     @override
     def models(self) -> Mapping[str, OnnxModelSource]:
         inputs: dict[str, torch.Tensor] = {"input": torch.randn(2, 3)}
@@ -218,57 +217,36 @@ class LinearSource(OnnxCheckpointSource[LinearManifest]):
         }
 
     @override
-    def manifest(self, runtime: RuntimeKind, model_names: Mapping[str, str]) -> LinearManifest:
-        return LinearManifest(runtime=runtime, first=model_names["first"], second=model_names["second"])
+    def exported_models(self, runtime: RuntimeKind, model_names: Mapping[str, str]) -> ExportedLinearModels:
+        return ExportedLinearModels(runtime=runtime, first=model_names["first"], second=model_names["second"])
 
     @override
     def save_companions(self, directory: Path, runtime: RuntimeKind, model_names: Mapping[str, str]) -> None:
         (directory / "companion.txt").write_text(f"{runtime} {model_names['first']}", encoding="utf-8")
 
 
-def test_a_checkpoint_is_exported_with_its_companions_and_manifest(tmp_path: Path) -> None:
+def test_a_checkpoint_is_exported_with_its_companions_and_record(tmp_path: Path) -> None:
     directory: Path = tmp_path / "export"
-    manifest: LinearManifest = OnnxExportSettings().exporter(directory, "linear").export_checkpoint(LinearSource())
-    assert manifest == LinearManifest(runtime=RuntimeKind.ONNX, first="first.onnx", second="second.onnx")
-    assert LinearManifest.read(directory) == manifest
+    exported_models: ExportedLinearModels = (
+        OnnxExportSettings().exporter(directory, "linear").export_checkpoint(LinearSource())
+    )
+    assert exported_models == ExportedLinearModels(runtime=RuntimeKind.ONNX, first="first.onnx", second="second.onnx")
+    assert ExportedLinearModels.read(directory) == exported_models
     assert (directory / "companion.txt").read_text(encoding="utf-8") == "onnx first.onnx"
     settings: RuntimeSettings = RuntimeSettings(device=Device.CPU, runtime=RuntimeKind.ONNX)
-    model: ModelRuntime = settings.open_model(directory, manifest.second)
+    model: ModelRuntime = settings.open_model(directory, exported_models.second)
     assert model.run({"input": np.ones((5, 3), dtype=np.float32)})["output"].shape == (5, 4)
-    manifest.check_runtime(RuntimeKind.ONNX, directory)
+    exported_models.check_runtime(RuntimeKind.ONNX, directory)
     with pytest.raises(ValueError, match="exported for runtime onnx, not triton"):
-        manifest.check_runtime(RuntimeKind.TRITON, directory)
+        exported_models.check_runtime(RuntimeKind.TRITON, directory)
 
 
 @dataclass(frozen=True, kw_only=True)
-class FormerManifest(ExportManifest):
-    MANIFEST_FILE: ClassVar[str] = "former.json"
-    EXPORT_KIND: ClassVar[str] = "former"
-
-    encoder: str
-
-    @override
-    def recorded_graphs(self) -> Mapping[str, str]:
-        return {"encoder": self.encoder}
-
-
-@dataclass(frozen=True, kw_only=True)
-class UnnamedManifest(ExportManifest):
-    MANIFEST_FILE: ClassVar[str] = "unnamed.json"
+class ExportedUnnamedModels(ExportedModels):
+    FILE_NAME: ClassVar[str] = "unnamed.json"
     EXPORT_KIND: ClassVar[str] = "unnamed"
 
 
-def test_former_names_still_work(tmp_path: Path) -> None:
-    assert inference_engine.GraphExportSettings is OnnxExportSettings
-    assert inference_engine.GraphExporter is OnnxCheckpointExporter
-    assert inference_engine.GraphRuntime is ModelRuntime
-    assert inference_engine.OnnxGraphRuntime is OnnxModelRuntime
-    export_linear(tmp_path / "encoder.onnx")
-    settings: RuntimeSettings = RuntimeSettings(device=Device.CPU, runtime=RuntimeKind.ONNX)
-    assert isinstance(settings.open_graph(tmp_path, "encoder.onnx"), OnnxModelRuntime)
-    names: Mapping[str, str] = FormerManifest(runtime=RuntimeKind.ONNX, encoder="encoder.onnx").recorded_models()
-    assert names == {"encoder": "encoder.onnx"}
-    with pytest.raises(ValueError, match="blank"):
-        FormerManifest(runtime=RuntimeKind.ONNX, encoder=" ")
+def test_a_record_must_name_its_models() -> None:
     with pytest.raises(NotImplementedError, match="recorded_models"):
-        UnnamedManifest(runtime=RuntimeKind.ONNX)
+        ExportedUnnamedModels(runtime=RuntimeKind.ONNX)

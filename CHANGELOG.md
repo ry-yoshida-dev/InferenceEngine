@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
+### Changed
+
+- **Breaking:** what was called a manifest is named after what it holds, the exported models. The old names are gone; the JSON files are unchanged, so existing exports load.
+
+| Before | After |
+| ------ | ----- |
+| `ExportManifest` | `ExportedModels` |
+| `ExportManifest.MANIFEST_FILE` | `ExportedModels.FILE_NAME` |
+| `ExportManifestFile` | `JsonObject` |
+| `OnnxCheckpointSource.manifest` | `OnnxCheckpointSource.exported_models` |
+| `OnnxExportTarget.destination(role)`, giving an `OnnxDestination` | `OnnxExportTarget.model_name(role)` and `OnnxExportTarget.prepare_path(role)` |
+| `OnnxFileTarget`, `TritonRepositoryTarget` | `OnnxRuntimeTarget`, `TritonTarget` |
+| `WidestFloat.of(device)` | `widest_float_dtype(device)` |
+| `runtimes.triton.TritonInstanceKind`, `TritonModelConfig`, `TritonModelRepository` | the same names in `export.onnx.targets.triton`, still importable from `inference_engine` |
+| `coreml_*` modules of `runtimes.onnx.options` | `runtimes.onnx.options.coreml` |
+| `cuda_arena_extend_strategy`, `cudnn_convolution_algorithm_search` of `runtimes.onnx.options` | `runtimes.onnx.options.cuda` |
+| `export.manifest`, `export.manifest_file` | `export.models`, `export.json_object` |
+
+### Fixed
+
+- The errors of a missing ONNX Runtime, `onnx` or `tritonclient` name `uv pip install` with the package index, as `pip` can take a package of the same name from PyPI.
+
+### Removed
+
+- **Breaking:** the names kept since 0.3.0: `GraphDestination`, `GraphExportSettings`, `GraphExportTarget`, `GraphExporter`, `GraphRuntime`, `OnnxGraphRuntime`, `TorchGraphRuntime`, `TritonGraphRuntime`, `ExportManifest.recorded_graphs`, `RuntimeSettings.open_graph` and `OnnxCheckpointExporter.export`. The table of 0.3.0 names what replaces them.
+
 ## [0.5.0] - 2026-12-28
 
 ### Changed

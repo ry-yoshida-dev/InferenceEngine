@@ -125,7 +125,8 @@ class OnnxModelRuntime(ModelRuntime):
         """
         if find_spec("onnxruntime") is None:
             raise ModuleNotFoundError(
-                "ONNX models need ONNX Runtime. Install it with: pip install 'inference-engine[onnx]' "
+                "ONNX models need ONNX Runtime. Install it with: uv pip install 'inference-engine[onnx]' "
+                + "--extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/ "
                 + "(onnxruntime-gpu instead of onnxruntime for CUDA and TensorRT)",
                 name="onnxruntime",
             )

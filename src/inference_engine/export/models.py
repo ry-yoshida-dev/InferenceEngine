@@ -7,13 +7,13 @@ from pathlib import Path
 from typing import ClassVar, Self
 
 from ..options import RuntimeKind
-from .manifest_file import ExportManifestFile
+from .json_object import JsonObject
 
 
 @dataclass(frozen=True, kw_only=True)
-class ExportManifest:
+class ExportedModels:
     """
-    What an export directory records next to its models, the base of the manifest of every task package.
+    What an export directory records next to its models, the base of the record of every task package.
 
     A subclass is a frozen dataclass that names its file and declares its fields; reading, writing and the checks of
     the recorded models are inherited. Fields are JSON values, enums of them, or dataclasses of them, and a field with
@@ -30,8 +30,8 @@ class ExportManifest:
         If ``runtime`` is ``PYTORCH`` or a model name is blank.
     """
 
-    MANIFEST_FILE: ClassVar[str]
-    """File name of the manifest within an export directory."""
+    FILE_NAME: ClassVar[str]
+    """File name of the record within an export directory."""
 
     EXPORT_KIND: ClassVar[str]
     """What the directory is an export of, for error messages (e.g. ``"detector"``)."""
@@ -63,22 +63,6 @@ class ExportManifest:
         NotImplementedError
             If the subclass does not override this method.
         """
-        return self.recorded_graphs()
-
-    def recorded_graphs(self) -> Mapping[str, str]:
-        """
-        Name of every model of the export: the former name of ``recorded_models``, which new subclasses override.
-
-        Returns
-        -------
-        Mapping[str, str]
-            File names or Triton model names, by the role of the model.
-
-        Raises
-        ------
-        NotImplementedError
-            If the subclass overrides neither method.
-        """
         raise NotImplementedError(f"{type(self).__name__} must override recorded_models.")
 
     def check_runtime(self, runtime: RuntimeKind, directory: Path) -> None:
@@ -106,7 +90,7 @@ class ExportManifest:
     @classmethod
     def read(cls, directory: Path) -> Self:
         """
-        Read the manifest of an export directory.
+        Read the record of an export directory.
 
         Parameters
         ----------
@@ -116,12 +100,12 @@ class ExportManifest:
         Returns
         -------
         Self
-            Recorded manifest.
+            Exported models.
 
         Raises
         ------
         FileNotFoundError
-            If the directory has no manifest.
+            If the directory has no record.
         KeyError
             If a value is missing.
         TypeError
@@ -129,11 +113,11 @@ class ExportManifest:
         ValueError
             If an enum value is unknown, a value belongs to no field or a value is invalid.
         """
-        return ExportManifestFile.read(directory, cls.MANIFEST_FILE, cls.EXPORT_KIND).build(cls)
+        return JsonObject.read(directory, cls.FILE_NAME, cls.EXPORT_KIND).build(cls)
 
     def write(self, directory: Path) -> None:
         """
-        Save the manifest into an export directory.
+        Save the record into an export directory.
 
         Parameters
         ----------
@@ -141,10 +125,10 @@ class ExportManifest:
             Existing export directory.
         """
         document: str = json.dumps(dataclasses.asdict(self), indent=2, default=self._enum_value)
-        (directory / self.MANIFEST_FILE).write_text(document + "\n", encoding="utf-8")
+        (directory / self.FILE_NAME).write_text(document + "\n", encoding="utf-8")
 
     @staticmethod
     def _enum_value(value: object) -> object:
         if isinstance(value, Enum):
             return value.value
-        raise TypeError(f"a manifest holds JSON values and enums of them. got {value!r}")
+        raise TypeError(f"a record holds JSON values and enums of them. got {value!r}")
