@@ -1,5 +1,6 @@
 from collections.abc import Mapping, Sequence
 from importlib import import_module
+from threading import local
 from typing import ClassVar, cast
 
 import numpy as np
@@ -16,7 +17,8 @@ class TritonModelRuntime(ModelRuntime):
 
     The inputs and outputs are read from the model metadata of the server when connecting, and inputs are converted to
     the data type each model input declares, so callers pass what their pre-processing produces, as with
-    ``OnnxModelRuntime``. ``tritonclient`` is an optional dependency, imported only when connecting.
+    ``OnnxModelRuntime``. ``tritonclient`` is an optional dependency, imported only when connecting. Its clients may be
+    used by one thread only, so every thread calling the model gets a client of its own.
     """
 
     DATATYPES: ClassVar[dict[str, type[np.generic]]] = {
@@ -27,6 +29,9 @@ class TritonModelRuntime(ModelRuntime):
         "INT32": np.int32,
         "INT16": np.int16,
         "INT8": np.int8,
+        "UINT64": np.uint64,
+        "UINT32": np.uint32,
+        "UINT16": np.uint16,
         "UINT8": np.uint8,
         "BOOL": np.bool_,
     }
@@ -69,13 +74,15 @@ class TritonModelRuntime(ModelRuntime):
         if not model_name.strip():
             raise ValueError("model_name must not be blank.")
         self._module: TritonClientModule = self.import_client(protocol)
-        self._client: TritonClient = self._module.InferenceServerClient(url)
+        self._url: str = url
+        self._clients: local = local()
         self._model_name: str = model_name
         self._model_version: str = model_version
-        if not self._client.is_model_ready(model_name, model_version):
+        client: TritonClient = self._client()
+        if not client.is_model_ready(model_name, model_version):
             raise RuntimeError(f"the model {model_name!r} is not ready on the Triton server at {url}.")
         options: dict[str, bool] = {"as_json": True} if protocol is TritonProtocol.GRPC else {}
-        metadata: object = self._client.get_model_metadata(model_name, model_version, **options)
+        metadata: object = client.get_model_metadata(model_name, model_version, **options)
         self._input_types: dict[str, tuple[str, type[np.generic]]] = {}
         for name, datatype in self._tensors(metadata, "inputs"):
             element_type: type[np.generic] | None = self.DATATYPES.get(datatype)
@@ -154,11 +161,11 @@ class TritonModelRuntime(ModelRuntime):
         requests: list[TritonInferInput] = []
         for name, values in inputs.items():
             datatype, element_type = self._input_types[name]
-            array: Array = np.ascontiguousarray(values, dtype=element_type)
+            array: Array = self._converted(name, values, element_type)
             request: TritonInferInput = self._module.InferInput(name, list(array.shape), datatype)
             request.set_data_from_numpy(array)
             requests.append(request)
-        result: TritonInferResult = self._client.infer(
+        result: TritonInferResult = self._client().infer(
             self._model_name,
             requests,
             model_version=self._model_version,
@@ -169,8 +176,16 @@ class TritonModelRuntime(ModelRuntime):
             returned: Array | None = result.as_numpy(name)
             if returned is None:
                 raise RuntimeError(f"the Triton server returned no {name!r} for the model {self._model_name!r}.")
-            outputs[name] = np.asarray(returned)
+            # tritonclient returns read-only views of the response.
+            outputs[name] = np.require(returned, requirements="W")
         return outputs
+
+    def _client(self) -> TritonClient:
+        client: TritonClient | None = getattr(self._clients, "client", None)
+        if client is None:
+            client = self._module.InferenceServerClient(self._url)
+            self._clients.client = client
+        return client
 
     @staticmethod
     def _tensors(metadata: object, key: str) -> list[tuple[str, str]]:

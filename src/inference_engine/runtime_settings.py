@@ -28,7 +28,8 @@ class RuntimeSettings:
         ``float32``, so ``ONNX`` and ``TRITON`` need ``float32``: TensorRT computes in reduced precision inside its
         engine with ``onnx_runtime.tensorrt``, and a Triton model with ``TritonModelConfig.tensorrt_precision``.
     batch_size : int
-        Most inputs per forward pass, for tasks that run batches of independent inputs.
+        Most inputs per forward pass, for tasks that run batches of independent inputs. Exported models with a fixed
+        number of rows need that number.
     runtime : RuntimeKind
         Framework running the model: ``PYTORCH`` loads the checkpoint, ``ONNX`` the exported models in ONNX Runtime,
         ``TRITON`` calls the exported models served by a Triton Inference Server.
@@ -36,8 +37,8 @@ class RuntimeSettings:
         Accelerator of ONNX Runtime for ``runtime`` ``ONNX``, which must suit ``device`` (``AUTO`` follows it), and
         the options of its providers, e.g. the FP16 and engine cache of TensorRT.
     triton_url : str
-        ``host:port`` of the Triton server for ``runtime`` ``TRITON``, by default port 8000 for HTTP and 8001 for
-        gRPC.
+        ``host:port`` of the Triton server for ``runtime`` ``TRITON``. The default is the HTTP port of a local server;
+        servers take gRPC on another port, 8001 unless configured, so set it together with ``triton_protocol``.
     triton_protocol : TritonProtocol
         Protocol to talk to the Triton server.
 
@@ -104,9 +105,9 @@ class RuntimeSettings:
         Raises
         ------
         ValueError
-            If ``runtime`` is ``PYTORCH``, which runs no exported model.
+            If ``runtime`` is ``PYTORCH``, which runs no exported model, or the file is not a valid ONNX model.
         RuntimeError
-            If ONNX Runtime lacks a provider of the accelerator.
+            If ONNX Runtime lacks a provider of the accelerator or cannot load the model with it.
         """
         match self.runtime:
             case RuntimeKind.PYTORCH:

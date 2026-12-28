@@ -17,7 +17,8 @@ class TorchDevicePlacement:
         Parameters
         ----------
         device : Device
-            Device to run on; ``AUTO`` picks CUDA, then MPS, then the CPU.
+            Device to run on; ``AUTO`` picks CUDA, then MPS, then the CPU. CUDA is the current CUDA device of the
+            calling thread, kept for the calls of every other thread.
         precision : Precision
             Precision of the model weights and floating-point inputs.
 
@@ -44,7 +45,7 @@ class TorchDevicePlacement:
         Returns
         -------
         torch.device
-            Resolved device.
+            Resolved device, with its index on CUDA.
         """
         return self._device
 
@@ -74,7 +75,8 @@ class TorchDevicePlacement:
 
     def prepare_model(self, model: torch.nn.Module) -> None:
         """
-        Put a model in evaluation mode on the resolved device and dtype.
+        Put a model in evaluation mode on the resolved device, its floating-point weights and buffers in the resolved
+        dtype. Integer, boolean and complex ones, such as rotary position embeddings, keep their type.
 
         Parameters
         ----------
@@ -82,7 +84,15 @@ class TorchDevicePlacement:
             Model to prepare in place.
         """
         model.eval()
-        model.to(device=self._device, dtype=self._dtype)
+        # ``model.to(dtype)`` would also cast complex tensors, dropping their imaginary part.
+        match self._precision:
+            case Precision.FLOAT32:
+                model.float()
+            case Precision.FLOAT16:
+                model.half()
+            case Precision.BFLOAT16:
+                model.bfloat16()
+        model.to(self._device)
 
     def to_model_input(self, values: torch.Tensor) -> torch.Tensor:
         """
@@ -130,10 +140,11 @@ class TorchDevicePlacement:
 
     @staticmethod
     def _resolve_device(device: Device) -> torch.device:
+        # Every thread has a current CUDA device of its own, so a device without an index would change with the thread.
         match device:
             case Device.AUTO:
                 if torch.cuda.is_available():
-                    return torch.device(Device.CUDA)
+                    return torch.device(Device.CUDA, torch.cuda.current_device())
                 if torch.backends.mps.is_available():
                     return torch.device(Device.MPS)
                 return torch.device(Device.CPU)
@@ -142,7 +153,7 @@ class TorchDevicePlacement:
             case Device.CUDA:
                 if not torch.cuda.is_available():
                     raise RuntimeError("CUDA was requested but is not available.")
-                return torch.device(Device.CUDA)
+                return torch.device(Device.CUDA, torch.cuda.current_device())
             case Device.MPS:
                 if not torch.backends.mps.is_available():
                     raise RuntimeError("MPS was requested but is not available.")

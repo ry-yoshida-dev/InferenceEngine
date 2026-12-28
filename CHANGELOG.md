@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+### Added
+
+- `OnnxModelRuntime` and `TritonModelRuntime` take the integer inputs they refused: `int16`, `uint16`, `uint32` and `uint64` for ONNX, `uint16`, `uint32` and `uint64` for Triton.
+
+### Changed
+
+- **Breaking:** the ONNX and Triton runtimes raise `TypeError` for floating-point or complex values given to an integer input. Fractions were cut off and NaN became an arbitrary number.
+- **Breaking:** `OnnxModelRuntime` raises the error of an execution provider that fails during a run. ONNX Runtime moved the session to the CPU for good, with no more than a printed line.
+- **Breaking:** `OnnxModelRuntime` raises `ValueError` naming the file for a file that is no valid ONNX model, and `RuntimeError` when ONNX Runtime cannot load the model otherwise, e.g. without its external weights, instead of ONNX Runtime's own errors, which inherit `Exception` only. The original error is chained.
+- **Breaking:** `OnnxModelRuntime` raises `ValueError` for inputs of a shape the model does not take. For models exported with a fixed number of rows, the message points to `batch_size`.
+- **Breaking:** an ONNX export raises `ValueError` unless there is one output name for every tensor the module returns. Surplus tensors got names of the exporter, surplus names were dropped.
+- **Breaking:** `TritonModelRepository` refuses model names with backslashes or control characters.
+- `OnnxCheckpointSource.exported_models` is called before the models are converted, and the record of an earlier export is deleted first, so a failed export leaves no record that describes other files.
+
+### Fixed
+
+- `TorchModelRuntime.run` returns copies on the CPU. Changing an output changed the module or the input of the caller when the module returned one of its buffers or its input.
+- `TensorRowGroups.to_row_groups` copies on the CPU too. Changing the offsets afterwards changed the `RowGroups`.
+- `TorchDevicePlacement.prepare_model` keeps complex buffers, such as rotary position embeddings, which lost their imaginary part.
+- `TorchDevicePlacement.device` names the CUDA device with its index, like `OnnxModelRuntime.tensor_device`. Without it, threads other than the one that loaded the model put the inputs on GPU 0, wherever the model was.
+- A model exported again to the same path is no longer run with its old weights from the Core ML model cache. Models exported before this version have to be exported once more, or the cache deleted.
+- `TritonModelRuntime` opens a client for every thread, as those of `tritonclient` must not be shared, and returns outputs that can be written to.
+- Scalar inputs reach ONNX and Triton models as scalars instead of arrays of one element.
+
 ## [0.7.0] - 2026-12-28
 
 ### Added

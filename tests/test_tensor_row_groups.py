@@ -132,3 +132,10 @@ def test_malformed_values_of_a_device_are_found_on_the_host() -> None:
         TensorRowGroups(integers([0, 2], device), 3).to_row_groups()
     with pytest.raises(ValueError, match="non-decreasing"):
         TensorRowGroups(integers([0, 3, 2], device), 2).to_row_groups()
+
+
+def test_groups_on_the_host_do_not_follow_later_changes_of_the_tensor() -> None:
+    offsets: torch.Tensor = torch.tensor([0, 2, 3])
+    groups: RowGroups = TensorRowGroups(offsets, 3).to_row_groups()
+    offsets[1] = 1
+    assert groups.offsets.tolist() == [0, 2, 3]

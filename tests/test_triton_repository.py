@@ -77,7 +77,7 @@ def test_invalid_configs_raise(create: Callable[[], TritonModelConfig], message:
         create()
 
 
-@pytest.mark.parametrize("model_name", ["", " ", "a/b", "..", 'a"b'])
+@pytest.mark.parametrize("model_name", ["", " ", "a/b", "..", 'a"b', "a\\b", "a\nb"])
 def test_invalid_model_names_raise(tmp_path: Path, model_name: str) -> None:
     with pytest.raises(ValueError, match="model_name"):
         TritonModelRepository(tmp_path).add_model(model_name, TritonModelConfig())

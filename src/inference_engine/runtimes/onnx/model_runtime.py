@@ -1,6 +1,8 @@
 from collections.abc import Mapping, Sequence
+from importlib import import_module
 from importlib.util import find_spec
 from pathlib import Path
+from types import ModuleType
 from typing import ClassVar, cast
 
 import numpy as np
@@ -35,7 +37,11 @@ class OnnxModelRuntime(ModelRuntime):
         "tensor(double)": np.float64,
         "tensor(int64)": np.int64,
         "tensor(int32)": np.int32,
+        "tensor(int16)": np.int16,
         "tensor(int8)": np.int8,
+        "tensor(uint64)": np.uint64,
+        "tensor(uint32)": np.uint32,
+        "tensor(uint16)": np.uint16,
         "tensor(uint8)": np.uint8,
         "tensor(bool)": np.bool_,
     }
@@ -45,7 +51,11 @@ class OnnxModelRuntime(ModelRuntime):
         np.float64: torch.float64,
         np.int64: torch.int64,
         np.int32: torch.int32,
+        np.int16: torch.int16,
         np.int8: torch.int8,
+        np.uint64: torch.uint64,
+        np.uint32: torch.uint32,
+        np.uint16: torch.uint16,
         np.uint8: torch.uint8,
         np.bool_: torch.bool,
     }
@@ -72,10 +82,11 @@ class OnnxModelRuntime(ModelRuntime):
         FileNotFoundError
             If ``model_path`` does not exist.
         ValueError
-            If the accelerator cannot run on ``device``, or ``coreml.fixed_batch_size`` applies to a model
-            that takes another number of rows only.
+            If the accelerator cannot run on ``device``, the file is not a valid ONNX model, or
+            ``coreml.fixed_batch_size`` applies to a model that takes another number of rows only.
         RuntimeError
-            If a derived provider is not offered by the installed ONNX Runtime, or ONNX Runtime could not create it.
+            If a derived provider is not offered by the installed ONNX Runtime, or ONNX Runtime could not create it or
+            load the model with it, e.g. for missing external weights.
         ModuleNotFoundError
             If ONNX Runtime is not installed.
         TypeError
@@ -97,10 +108,7 @@ class OnnxModelRuntime(ModelRuntime):
             # Core ML optimizes further for a shape known when the session opens.
             for dimension in self._row_dimensions(model_path, size):
                 session_options.add_free_dimension_override_by_name(dimension, size)
-        self._session: OnnxSession = cast(
-            OnnxSession,
-            onnxruntime.InferenceSession(str(model_path), sess_options=session_options, providers=session_providers),
-        )
+        self._session: OnnxSession = self._open_session(model_path, session_options, session_providers)
         created: list[str] = self._session.get_providers()
         failed: list[str] = [name for name, _ in session_providers if name not in created]
         if failed:
@@ -111,6 +119,9 @@ class OnnxModelRuntime(ModelRuntime):
             )
         self._input_types: dict[str, type[np.generic]] = self._element_types(self._session.get_inputs(), "input")
         self._output_types: dict[str, type[np.generic]] = self._element_types(self._session.get_outputs(), "output")
+        self._input_shapes: dict[str, tuple[int | str | None, ...]] = {
+            node_arg.name: tuple(node_arg.shape) for node_arg in self._session.get_inputs()
+        }
         first_provider: OnnxExecutionProvider = OnnxExecutionProvider(created[0])
         self._is_cuda_session: bool = first_provider.is_cuda
         self._device_id: int = self._device_id_of(self._session, first_provider)
@@ -265,6 +276,8 @@ class OnnxModelRuntime(ModelRuntime):
         RuntimeError
             If the installed ONNX Runtime cannot export outputs through DLPack, or the session computes on CUDA but the
             installed PyTorch has no CUDA.
+        TypeError
+            If floating-point values are given for an input the model declares as integers.
         """
         checked: dict[str, torch.Tensor] = self._checked(inputs)
         if not self._is_dlpack_supported:
@@ -280,6 +293,12 @@ class OnnxModelRuntime(ModelRuntime):
 
     def _run_bound(self, inputs: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         device: torch.device = self._tensor_device
+        for name, tensor in inputs.items():
+            if tensor.is_floating_point() and issubclass(self._input_types[name], np.integer):
+                raise TypeError(
+                    f"the model input {name!r} takes {self._input_types[name].__name__}. got {tensor.dtype}"
+                )
+            self._check_shape(name, tuple(tensor.shape))
         # The bound tensors must stay referenced until the run ends, since ONNX Runtime reads their memory.
         tensors: dict[str, torch.Tensor] = {
             name: HostUploader.move(tensor.detach(), device, self.TENSOR_TYPES[self._input_types[name]]).contiguous()
@@ -307,11 +326,59 @@ class OnnxModelRuntime(ModelRuntime):
             outputs: dict[str, torch.Tensor] = self._fixed_batch.run(tensors, self._run_bound)
             return {name: self.to_array(value) for name, value in outputs.items()}
         feed: dict[str, Array] = {
-            name: np.ascontiguousarray(values, dtype=self._input_types[name]) for name, values in inputs.items()
+            name: self._converted(name, values, self._input_types[name]) for name, values in inputs.items()
         }
+        for name, values in feed.items():
+            self._check_shape(name, values.shape)
         output_names: list[str] = list(self._output_types)
-        values: list[object] = list(self._session.run(output_names, feed))
-        return {name: np.asarray(value) for name, value in zip(output_names, values, strict=True)}
+        returned: list[object] = list(self._session.run(output_names, feed))
+        return {name: np.asarray(value) for name, value in zip(output_names, returned, strict=True)}
+
+    def _check_shape(self, name: str, shape: tuple[int, ...]) -> None:
+        declared: tuple[int | str | None, ...] = self._input_shapes[name]
+        # An empty shape stands for scalars and for shapes the model does not tell.
+        if not declared:
+            return
+        is_same_rank: bool = len(shape) == len(declared)
+        if is_same_rank and all(
+            size == given for size, given in zip(declared, shape, strict=True) if isinstance(size, int)
+        ):
+            return
+        message: str = f"the model input {name!r} takes the shape {list(declared)}. got {list(shape)}"
+        if is_same_rank and isinstance(declared[0], int) and shape[0] != declared[0]:
+            message += (
+                f"; the model was exported for exactly {declared[0]} rows: if they are a batch, set the batch_size of "
+                + "the RuntimeSettings accordingly or export with a dynamic batch axis."
+            )
+        raise ValueError(message)
+
+    @staticmethod
+    def _open_session(
+        model_path: Path, options: OnnxSessionOptions, providers: list[tuple[str, dict[str, str]]]
+    ) -> OnnxSession:
+        import onnxruntime
+
+        # The errors of ONNX Runtime inherit Exception only.
+        errors: ModuleType = import_module("onnxruntime.capi.onnxruntime_pybind11_state")
+        try:
+            return cast(
+                OnnxSession,
+                # ONNX Runtime would otherwise answer a failure of a provider, even in the middle of a run, by moving
+                # the session to the CPU with no more than a printed line.
+                onnxruntime.InferenceSession(
+                    str(model_path), sess_options=options, providers=providers, enable_fallback=0
+                ),
+            )
+        except (errors.InvalidArgument, errors.InvalidGraph, errors.InvalidProtobuf) as error:
+            raise ValueError(f"{model_path} is not an ONNX model ONNX Runtime can load: {error}") from error
+        except (
+            errors.EngineError,
+            errors.EPFail,
+            errors.Fail,
+            errors.NotImplemented,
+            errors.RuntimeException,
+        ) as error:
+            raise RuntimeError(f"ONNX Runtime could not load {model_path}: {error}") from error
 
     @staticmethod
     def _row_dimensions(model_path: Path, size: int) -> set[str]:
@@ -320,11 +387,8 @@ class OnnxModelRuntime(ModelRuntime):
         # Opened only to read the input shapes, so without optimizing the model.
         options: OnnxSessionOptions = cast(OnnxSessionOptions, onnxruntime.SessionOptions())
         options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_DISABLE_ALL
-        session: OnnxSession = cast(
-            OnnxSession,
-            onnxruntime.InferenceSession(
-                str(model_path), sess_options=options, providers=[str(OnnxExecutionProvider.CPU)]
-            ),
+        session: OnnxSession = OnnxModelRuntime._open_session(
+            model_path, options, [(str(OnnxExecutionProvider.CPU), {})]
         )
         names: set[str] = set()
         for node_arg in session.get_inputs():

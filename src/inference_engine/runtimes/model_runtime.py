@@ -66,12 +66,15 @@ class ModelRuntime(ABC):
         Returns
         -------
         dict[str, Array]
-            Every output of ``output_names``, in that order, on the CPU.
+            Every output of ``output_names``, in that order, on the CPU. The arrays are writable and belong to the
+            caller: they share no memory with the inputs or the model.
 
         Raises
         ------
         ValueError
-            If an input is missing or not taken by the model.
+            If an input is missing or not taken by the model, or has a shape an ONNX model does not take.
+        TypeError
+            If floating-point values are given for an input an exported model declares as integers.
         """
         return self._run(self._checked(inputs))
 
@@ -103,12 +106,12 @@ class ModelRuntime(ABC):
         Raises
         ------
         ValueError
-            If an input is missing or not taken by the model.
+            If an input is missing or not taken by the model, or has a shape an ONNX model does not take.
+        TypeError
+            If floating-point values are given for an input an exported model declares as integers.
         """
-        arrays: dict[str, Array] = {name: self.to_array(tensor) for name, tensor in inputs.items()}
-        return {
-            name: torch.from_numpy(np.require(values, requirements="W")) for name, values in self.run(arrays).items()
-        }
+        arrays: dict[str, Array] = {name: self.to_array(tensor) for name, tensor in self._checked(inputs).items()}
+        return {name: torch.from_numpy(values) for name, values in self._run(arrays).items()}
 
     @staticmethod
     def to_array(tensor: torch.Tensor) -> Array:
@@ -123,12 +126,10 @@ class ModelRuntime(ABC):
         Returns
         -------
         Array
-            Values on the CPU.
+            Values on the CPU, sharing no memory with the tensor.
         """
-        detached: torch.Tensor = tensor.detach()
-        if detached.dtype == torch.bfloat16:
-            detached = detached.float()
-        return detached.cpu().numpy()
+        dtype: torch.dtype = torch.float32 if tensor.dtype == torch.bfloat16 else tensor.dtype
+        return tensor.detach().to(device=Device.CPU, dtype=dtype, copy=True).numpy()
 
     def select_inputs[ValueT](self, features: Mapping[str, ValueT]) -> dict[str, ValueT]:
         """
@@ -154,6 +155,13 @@ class ModelRuntime(ABC):
             raise ValueError(f"the model inputs {missing} are missing. got {sorted(features)}")
         return {name: features[name] for name in self.input_names}
 
+    @staticmethod
+    def _converted(name: str, values: Array, element_type: type[np.generic]) -> Array:
+        # Converting would cut off fractions and turn NaN into a number without a word.
+        if np.dtype(element_type).kind in "iu" and values.dtype.kind in "fc":
+            raise TypeError(f"the model input {name!r} takes {element_type.__name__}. got {values.dtype}")
+        return np.asarray(values, dtype=element_type, order="C")
+
     def _checked[ValueT](self, inputs: Mapping[str, ValueT]) -> dict[str, ValueT]:
         missing: list[str] = [name for name in self.input_names if name not in inputs]
         unexpected: list[str] = sorted(set(inputs) - set(self.input_names))
@@ -176,5 +184,5 @@ class ModelRuntime(ABC):
         Returns
         -------
         dict[str, Array]
-            Every output of ``output_names``, in that order, on the CPU.
+            Every output of ``output_names``, in that order, on the CPU, as writable arrays of their own.
         """

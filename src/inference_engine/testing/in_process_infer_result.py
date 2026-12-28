@@ -27,6 +27,10 @@ class InProcessInferResult:
         Returns
         -------
         Array | None
-            Output values, or None when it was not requested.
+            Output values, read-only as those of ``tritonclient``, or None when it was not requested.
         """
-        return self._outputs.get(name)
+        values: Array | None = self._outputs.get(name)
+        if values is not None:
+            values = values.view()
+            values.flags.writeable = False
+        return values

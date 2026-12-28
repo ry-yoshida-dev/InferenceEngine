@@ -53,6 +53,9 @@ class OnnxCheckpointExporter:
         """
         Export every model of a checkpoint, then save their companions and, last, the record.
 
+        A record left in the directory by an earlier export is removed before its models are overwritten, so a directory
+        with a record always holds the models it describes.
+
         Parameters
         ----------
         source : OnnxCheckpointSource[ExportedModelsT]
@@ -66,13 +69,18 @@ class OnnxCheckpointExporter:
         Raises
         ------
         ValueError
-            If a role or Triton model name is not a valid name, or ``OnnxExporter.export`` refuses the axes.
+            If a role or Triton model name is not a valid name, or ``OnnxExporter.export`` refuses the axes or outputs.
         ModuleNotFoundError
             If ``onnx`` or ``onnxscript`` is not installed.
         """
-        model_names: dict[str, str] = {role: self.export_model(role, model) for role, model in source.models().items()}
-        source.save_companions(self._directory, self.runtime, model_names)
+        models: Mapping[str, OnnxModelSource] = source.models()
+        model_names: dict[str, str] = {role: self._target.model_name(role) for role in models}
+        # Described first, so that a record that cannot be made fails before the models are converted.
         exported_models: ExportedModelsT = source.exported_models(self.runtime, model_names)
+        (self._directory / exported_models.FILE_NAME).unlink(missing_ok=True)
+        for role, model in models.items():
+            self.export_model(role, model)
+        source.save_companions(self._directory, self.runtime, model_names)
         exported_models.write(self._directory)
         return exported_models
 
@@ -95,7 +103,8 @@ class OnnxCheckpointExporter:
         Raises
         ------
         ValueError
-            If ``role`` or the Triton model name is not a valid name, or ``OnnxExporter.export`` refuses the axes.
+            If ``role`` or the Triton model name is not a valid name, or ``OnnxExporter.export`` refuses the axes or
+            outputs.
         ModuleNotFoundError
             If ``onnx`` or ``onnxscript`` is not installed.
         """
