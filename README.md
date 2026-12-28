@@ -20,9 +20,9 @@ Pipelines around a model share [tensors/](src/inference_engine/tensors/README.md
 Own dependencies such as `array-utility` come from the ry-yoshida-dev package index; add `--extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/` to every command:
 
 ```bash
-pip install .
-pip install ".[onnx]"  # ONNX export and ONNX Runtime; use onnxruntime-gpu instead of onnxruntime for CUDA and TensorRT
-pip install ".[triton]"  # Triton Inference Server client (HTTP and gRPC)
+uv pip install .
+uv pip install ".[onnx]"  # ONNX export and ONNX Runtime; use onnxruntime-gpu instead of onnxruntime for CUDA and TensorRT
+uv pip install ".[triton]"  # Triton Inference Server client (HTTP and gRPC)
 ```
 
 ## Usage
