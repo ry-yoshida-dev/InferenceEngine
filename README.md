@@ -8,12 +8,12 @@ A `ModelRuntime` runs one model that takes and returns named arrays, so the same
 
 | Runtime | Framework | Devices | Precisions |
 | ------- | --------- | ------- | ---------- |
-| `TorchRuntime` | PyTorch (places models and tensors) | CPU, CUDA, MPS | float32, float16 (GPU only), bfloat16 |
-| `TorchModelRuntime` | PyTorch module as a `ModelRuntime` | as `TorchRuntime` | as `TorchRuntime` |
+| `TorchDevicePlacement` | PyTorch (places models and tensors) | CPU, CUDA, MPS | float32, float16 (GPU only), bfloat16 |
+| `TorchModelRuntime` | PyTorch module as a `ModelRuntime` | as `TorchDevicePlacement` | as `TorchDevicePlacement` |
 | `OnnxModelRuntime` | ONNX Runtime | CPU, CUDA, TensorRT, Core ML | fixed by the exported model |
 | `TritonModelRuntime` | Triton Inference Server, over HTTP or gRPC | those of the server (GPU, CPU, TensorRT) | fixed by the served model, or by its TensorRT engine |
 
-Pipelines around a model share [tensors/](src/inference_engine/tensors/README.md): uploads that do not wait for the device (`HostUpload`, `DeviceConstant`) and the grouping of packed rows, such as the detections of each image (`TensorRowGroups`, the counterpart of `RowGroups` in [ArrayUtility](https://github.com/ry-yoshida-dev/ArrayUtility)).
+Pipelines around a model share [tensors/](src/inference_engine/tensors/README.md): uploads that do not wait for the device (`HostUploader`, `DeviceConstant`) and the grouping of packed rows, such as the detections of each image (`TensorRowGroups`, the counterpart of `RowGroups` in [ArrayUtility](https://github.com/ry-yoshida-dev/ArrayUtility)).
 
 ## Installation
 
@@ -28,10 +28,10 @@ pip install ".[triton]"  # Triton Inference Server client (HTTP and gRPC)
 ## Usage
 
 ```python
-from inference_engine import Device, OnnxExporter, OnnxModelRuntime, Precision, TorchModelRuntime, TorchRuntime
+from inference_engine import Device, OnnxExporter, OnnxModelRuntime, Precision, TorchDevicePlacement, TorchModelRuntime
 
 torch_model = TorchModelRuntime(
-    encoder, TorchRuntime(Device.AUTO, Precision.FLOAT32), ("pixel_values",), ("embeddings",)
+    encoder, TorchDevicePlacement(Device.AUTO, Precision.FLOAT32), ("pixel_values",), ("embeddings",)
 )
 OnnxExporter().export(encoder, {"pixel_values": example_pixels}, ("embeddings",), {"pixel_values": {0: "batch"}}, path)
 onnx_model = OnnxModelRuntime(path, Device.AUTO)

@@ -3,9 +3,9 @@ from collections.abc import Sequence
 import torch
 
 
-class HostDownload:
+class HostDownloader:
     """
-    Copies of several device tensors to the host in one transfer, the counterpart of ``HostUpload``.
+    Copies several device tensors to the host in one transfer, the counterpart of ``HostUploader``.
 
     Calling ``.cpu()`` on each tensor makes the host wait once per tensor; here it waits once. The tensors travel as
     the bytes of one buffer, so every value arrives bit for bit and no dtype has to hold all of them, which matters on

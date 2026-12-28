@@ -5,7 +5,7 @@ import torch
 
 from ..array_types import Array
 from ..options import Device
-from .host_upload import HostUpload
+from .host_uploader import HostUploader
 
 
 class DeviceConstant:
@@ -59,6 +59,6 @@ class DeviceConstant:
         if tensor is None:
             # A tensor made in inference mode could not take part in a later backward pass.
             with torch.inference_mode(False):
-                tensor = HostUpload.tensor(self._values, dtype, device)
+                tensor = HostUploader.tensor(self._values, dtype, device)
             self._tensors[key] = tensor
         return tensor

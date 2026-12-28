@@ -42,8 +42,8 @@ def test_options_and_settings_load_no_framework(code: str) -> None:
 
 def test_a_runtime_is_imported_from_the_package_on_first_access() -> None:
     run_in_a_new_interpreter(
-        "import sys\nfrom inference_engine import TorchRuntime\n"
-        + "assert TorchRuntime.__module__ == 'inference_engine.runtimes.pytorch.device_placement'\n"
+        "import sys\nfrom inference_engine import TorchDevicePlacement\n"
+        + "assert TorchDevicePlacement.__module__ == 'inference_engine.runtimes.pytorch.device_placement'\n"
         + "assert 'torch' in sys.modules"
     )
 

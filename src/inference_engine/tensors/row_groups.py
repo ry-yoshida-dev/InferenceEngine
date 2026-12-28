@@ -8,7 +8,7 @@ import torch
 from array_utility import RowGroups
 
 from ..options import Device
-from .host_upload import HostUpload
+from .host_uploader import HostUploader
 
 
 @dataclass(frozen=True, eq=False)
@@ -139,7 +139,7 @@ class TensorRowGroups:
         TensorRowGroups
             The same groups on ``device``.
         """
-        return cls(HostUpload.tensor(groups.offsets, torch.int64, device), groups.row_count)
+        return cls(HostUploader.tensor(groups.offsets, torch.int64, device), groups.row_count)
 
     @classmethod
     def concatenate(cls, parts: Sequence[TensorRowGroups]) -> TensorRowGroups:
@@ -329,7 +329,7 @@ class TensorRowGroups:
         TensorRowGroups
             This grouping when it is already there, else a copy.
         """
-        offsets: torch.Tensor = HostUpload.move(self.offsets, device)
+        offsets: torch.Tensor = HostUploader.move(self.offsets, device)
         return self if offsets is self.offsets else TensorRowGroups(offsets, self.row_count)
 
     def to_row_groups(self) -> RowGroups:

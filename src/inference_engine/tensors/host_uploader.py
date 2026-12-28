@@ -7,9 +7,9 @@ from ..array_types import Array
 from ..options import Device
 
 
-class HostUpload:
+class HostUploader:
     """
-    Copies of host values to a device that do not make the host wait for the device.
+    Copies host values to a device without making the host wait for the device.
 
     ``torch.tensor(values, device=cuda)`` and ``.to(cuda)`` return only after the work queued on the device and the
     copy have finished. Here the values are staged in memory that nothing else writes to, pinned for CUDA, and copied
@@ -40,9 +40,9 @@ class HostUpload:
             The values on ``device``, sharing no memory with ``values``.
         """
         if isinstance(values, np.ndarray) and device.type != Device.CPU:
-            return HostUpload.move(HostUpload.view(values), device, dtype)
+            return HostUploader.move(HostUploader.view(values), device, dtype)
         host: Array = np.asarray(values, order="C")
-        return HostUpload.move(torch.tensor(host, dtype=dtype), device)
+        return HostUploader.move(torch.tensor(host, dtype=dtype), device)
 
     @staticmethod
     def view(values: Array) -> torch.Tensor:
@@ -88,7 +88,7 @@ class HostUpload:
         """
         target: torch.dtype = tensor.dtype if dtype is None else dtype
         source: torch.Tensor = tensor.to(target) if target.itemsize <= tensor.dtype.itemsize else tensor
-        return HostUpload._transfer(source, device).to(target)
+        return HostUploader._transfer(source, device).to(target)
 
     @staticmethod
     def _transfer(tensor: torch.Tensor, device: torch.device) -> torch.Tensor:

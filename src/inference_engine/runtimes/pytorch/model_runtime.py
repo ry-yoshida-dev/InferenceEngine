@@ -4,14 +4,14 @@ from typing import cast
 import torch
 
 from ...array_types import Array
-from ...tensors import HostUpload
+from ...tensors import HostUploader
 from ..model_runtime import ModelRuntime
-from .device_placement import TorchRuntime
+from .device_placement import TorchDevicePlacement
 
 
 class TorchModelRuntime(ModelRuntime):
     """
-    Runs a PyTorch module on named arrays, on the device and precision of a ``TorchRuntime``.
+    Runs a PyTorch module on named arrays, on the device and precision of a ``TorchDevicePlacement``.
 
     The module takes its inputs as keyword arguments named as ``input_names`` and returns one tensor, or a tuple of
     tensors in ``output_names`` order. Floating-point inputs are cast to the runtime precision; other inputs keep their
@@ -22,7 +22,7 @@ class TorchModelRuntime(ModelRuntime):
     def __init__(
         self,
         module: torch.nn.Module,
-        runtime: TorchRuntime,
+        placement: TorchDevicePlacement,
         input_names: Sequence[str],
         output_names: Sequence[str],
     ) -> None:
@@ -33,7 +33,7 @@ class TorchModelRuntime(ModelRuntime):
         ----------
         module : torch.nn.Module
             Module to run, prepared in place.
-        runtime : TorchRuntime
+        placement : TorchDevicePlacement
             Device and precision to run on.
         input_names : Sequence[str]
             Keyword arguments of the module's ``forward``.
@@ -49,10 +49,10 @@ class TorchModelRuntime(ModelRuntime):
             if not names or len(set(names)) != len(names):
                 raise ValueError(f"{kind} must be non-empty and unique. got {list(names)}")
         self._module: torch.nn.Module = module
-        self._runtime: TorchRuntime = runtime
+        self._placement: TorchDevicePlacement = placement
         self._input_names: tuple[str, ...] = tuple(input_names)
         self._output_names: tuple[str, ...] = tuple(output_names)
-        runtime.prepare_model(module)
+        placement.prepare_model(module)
 
     @property
     def input_names(self) -> tuple[str, ...]:
@@ -79,16 +79,16 @@ class TorchModelRuntime(ModelRuntime):
         return self._output_names
 
     @property
-    def runtime(self) -> TorchRuntime:
+    def placement(self) -> TorchDevicePlacement:
         """
         Device and precision the module runs on.
 
         Returns
         -------
-        TorchRuntime
-            Runtime of the module.
+        TorchDevicePlacement
+            Placement of the module.
         """
-        return self._runtime
+        return self._placement
 
     @property
     def tensor_device(self) -> torch.device:
@@ -100,7 +100,7 @@ class TorchModelRuntime(ModelRuntime):
         torch.device
             Device of the module.
         """
-        return self._runtime.device
+        return self._placement.device
 
     def run_tensors(self, inputs: Mapping[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         """
@@ -126,15 +126,15 @@ class TorchModelRuntime(ModelRuntime):
 
     def _run(self, inputs: dict[str, Array]) -> dict[str, Array]:
         outputs: dict[str, torch.Tensor] = self._forward(
-            {name: HostUpload.view(values) for name, values in inputs.items()}
+            {name: HostUploader.view(values) for name, values in inputs.items()}
         )
         return {name: self.to_array(tensor) for name, tensor in outputs.items()}
 
     def _forward(self, inputs: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         tensors: dict[str, torch.Tensor] = {
-            name: self._runtime.to_model_input(tensor)
+            name: self._placement.to_model_input(tensor)
             if tensor.is_floating_point()
-            else self._runtime.to_device(tensor)
+            else self._placement.to_device(tensor)
             for name, tensor in inputs.items()
         }
         with torch.inference_mode():

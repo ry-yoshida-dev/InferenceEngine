@@ -18,8 +18,8 @@ from inference_engine import (
     OnnxModelRuntime,
     OnnxRuntimeOptions,
     Precision,
+    TorchDevicePlacement,
     TorchModelRuntime,
-    TorchRuntime,
     TritonModelConfig,
     TritonModelRepository,
     TritonModelRuntime,
@@ -59,7 +59,7 @@ def example_inputs(batch_size: int) -> dict[str, Array]:
 
 def torch_model(precision: Precision = Precision.FLOAT32) -> TorchModelRuntime:
     return TorchModelRuntime(
-        build_scorer(), TorchRuntime(Device.CPU, precision), ("features", "token_ids"), ("projected", "scores")
+        build_scorer(), TorchDevicePlacement(Device.CPU, precision), ("features", "token_ids"), ("projected", "scores")
     )
 
 
@@ -139,7 +139,7 @@ def test_select_inputs_drops_features_the_model_does_not_take() -> None:
 
 def test_repeated_names_raise() -> None:
     with pytest.raises(ValueError, match="unique"):
-        TorchModelRuntime(build_scorer(), TorchRuntime(Device.CPU, Precision.FLOAT32), ("a", "a"), ("b",))
+        TorchModelRuntime(build_scorer(), TorchDevicePlacement(Device.CPU, Precision.FLOAT32), ("a", "a"), ("b",))
 
 
 def test_onnx_model_matches_the_module_on_another_batch_size(onnx_path: Path) -> None:

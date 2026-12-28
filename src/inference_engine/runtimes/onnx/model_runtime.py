@@ -9,7 +9,7 @@ from torch.utils.dlpack import from_dlpack
 
 from ...array_types import Array
 from ...options import Device
-from ...tensors import HostUpload
+from ...tensors import HostUploader
 from ..model_runtime import ModelRuntime
 from .library_types import OnnxIOBinding, OnnxNodeArg, OnnxSession, OnnxValue
 from .options import OnnxExecutionProvider, OnnxRuntimeOptions
@@ -53,8 +53,8 @@ class OnnxModelRuntime(ModelRuntime):
         """
         Open an inference session on a model, on the providers ``options`` derives for ``device``.
 
-        The TensorRT and CUDA providers run on the current CUDA device of PyTorch, the device ``TorchRuntime`` places
-        tensors on, so ``run_tensors`` binds the tensors of a PyTorch pipeline without copies.
+        The TensorRT and CUDA providers run on the current CUDA device of PyTorch, the device ``TorchDevicePlacement``
+        places tensors on, so ``run_tensors`` binds the tensors of a PyTorch pipeline without copies.
 
         Parameters
         ----------
@@ -264,7 +264,7 @@ class OnnxModelRuntime(ModelRuntime):
         device: torch.device = self._tensor_device
         # The bound tensors must stay referenced until the run ends, since ONNX Runtime reads their memory.
         tensors: dict[str, torch.Tensor] = {
-            name: HostUpload.move(tensor.detach(), device, self.TENSOR_TYPES[self._input_types[name]]).contiguous()
+            name: HostUploader.move(tensor.detach(), device, self.TENSOR_TYPES[self._input_types[name]]).contiguous()
             for name, tensor in checked.items()
         }
         if self._is_cuda_session:
