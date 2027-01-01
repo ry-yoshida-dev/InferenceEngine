@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-22T23:15:21.549398Z"
+exclude-newer = "2026-12-25T05:03:30.698243Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -196,15 +196,15 @@ wheels = [
 
 [[package]]
 name = "array-utility"
-version = "0.2.0"
+version = "0.3.0"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "array-type" },
     { name = "numpy" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/ArrayUtility/releases/download/v0.2.0/array_utility-0.2.0.tar.gz", hash = "sha256:d2b6f7485d7815b77dcc2817d7d136a08ba2ad5fdf60aa8b5bf81f45bf8182dd" }
+sdist = { url = "https://github.com/ry-yoshida-dev/ArrayUtility/releases/download/v0.3.0/array_utility-0.3.0.tar.gz", hash = "sha256:065da1fa63c8f3cb297bf022fd788740bffc138bcb3585e6e696ee651a864257" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/ArrayUtility/releases/download/v0.2.0/array_utility-0.2.0-py3-none-any.whl", hash = "sha256:abe3e8f127a8e5885fa128e10a3fb22a7a900fbbebafbc2af12ce1506e0a1eca" },
+    { url = "https://github.com/ry-yoshida-dev/ArrayUtility/releases/download/v0.3.0/array_utility-0.3.0-py3-none-any.whl", hash = "sha256:bbadfba7a810402ff0a49cf2d35795bf395c9b834d37b747e05b049a344e5dcd" },
 ]
 
 [[package]]
